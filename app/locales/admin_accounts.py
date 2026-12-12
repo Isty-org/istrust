@@ -187,6 +187,33 @@ EN: dict[str, str] = {
     "Удалить приложение навсегда": "Delete application permanently",
 
     # User search, profiles, access, and account actions.
+    "Ваш пароль администратора": "Your administrator password",
+    "Подтвердите, что это вы.": "Confirm it's you.",
+    "Или ваш код из приложения": "Or your authenticator app code",
+    "Ваш код из приложения": "Your authenticator app code",
+    "Выберите один способ подтверждения.": "Choose one way to confirm.",
+    "Настройте код из приложения в своём аккаунте администратора.": (
+        "Set up an authenticator app in your administrator account."
+    ),
+    "Не удалось подтвердить действие. Проверьте введённые данные и повторите попытку.": (
+        "We couldn't confirm this action. Check your details and try again."
+    ),
+    "Пароль пользователя останется прежним.": "The user's password will stay the same.",
+    "Подтвердите изменение данных": "Confirm account changes",
+    "Подтвердите изменение доступа": "Confirm access changes",
+    "Подтвердите отзыв ключа входа": "Confirm passkey revocation",
+    "Подтвердите отзыв резервных кодов": "Confirm backup code revocation",
+    "Отзыв затронет все неиспользованные коды, включая те, которыми уже нельзя войти.": (
+        "All unused codes will be revoked, including any that can no longer be used to sign in."
+    ),
+    "Подтвердите блокировку входа": "Confirm blocking sign-in",
+    "Подтвердите разблокировку входа": "Confirm unblocking sign-in",
+    "Подтвердите удаление учётной записи": "Confirm account deletion",
+    "Подтвердите изменение настроек": "Confirm settings changes",
+    "Подтвердите отключение сервиса": "Confirm disabling this service",
+    "Подтвердите включение сервиса": "Confirm enabling this service",
+    "Подтвердите удаление сервиса": "Confirm service deletion",
+    "Выбрано сервисов": "Services selected",
     "Пользователи": "Users",
     "Поиск, состояние доступа и управляемая карточка учётной записи.": "Search, access status, and a manageable account profile.",
     "Что здесь можно делать": "What you can do here",

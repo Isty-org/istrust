@@ -1,6 +1,7 @@
 
 
 
+
 (() => {
   "use strict";
   if (!window.PublicKeyCredential || !navigator.credentials || !window.authWebAuthn) return;
@@ -14,10 +15,15 @@
     const endpoint = totp ? "/admin/account/totp/setup" : registering ? "/admin/account/passkeys" : "/admin/login/passkey";
     let controller;
     button.hidden = false;
-    if (registering) form.addEventListener("submit", (event) => { event.preventDefault(); button.click(); });
+    if (registering) {
+      form.closest(".admin-passkey-enroll").hidden = false;
+      document.querySelector("[data-passkey-unavailable]").hidden = true;
+      form.addEventListener("submit", (event) => { event.preventDefault(); button.click(); });
+    }
     cancel.addEventListener("click", () => controller?.abort());
     button.addEventListener("click", async () => {
       const identifier = form.elements.identifier;
+      if (registering && !form.reportValidity()) return;
       if (!registering && !totp && !identifier.reportValidity()) return;
       button.disabled = true;
       cancel.hidden = false;
@@ -35,12 +41,12 @@
         status.textContent = panel.dataset.opening;
         const options = await post("/options", registering ? {
           name: form.elements.name.value,
-          current_password: form.elements.current_password.value,
-          mfa_code: form.elements.mfa_code.value,
+          current_password: form.elements.current_password?.value,
+          mfa_code: form.elements.mfa_code?.value,
         } : totp ? {} : {identifier: identifier.value});
         if (registering) {
-          form.elements.current_password.value = "";
-          form.elements.mfa_code.value = "";
+          if (form.elements.current_password) form.elements.current_password.value = "";
+          if (form.elements.mfa_code) form.elements.mfa_code.value = "";
         }
         const args = {publicKey: window.authWebAuthn.normalizePublicKey(options.public_key),
           signal: controller.signal};

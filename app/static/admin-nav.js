@@ -130,9 +130,24 @@
     }
   }
 
+  function setupAccessCount() {
+    const count = document.querySelector("[data-access-count]");
+    if (!count) return;
+    const form = count.closest("form");
+    const value = count.querySelector("b");
+    function update() {
+      value.textContent = String(form.querySelectorAll('input[name="client_ids"]:checked').length);
+    }
+    form.addEventListener("change", update);
+    window.addEventListener("pageshow", update);
+    update();
+    count.hidden = false;
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     setupSidebarResize();
     markCurrent();
+    setupAccessCount();
 
     document.querySelectorAll("[data-mobile-menu]").forEach((menu) => {
       const toggle = menu.querySelector("summary");

@@ -1136,6 +1136,8 @@ body.ui-auth-page {
 .consent-permission-columns .consent-wont-receive { color: var(--provider-muted); }
 .auth-password-requirements { display: grid; gap: 6px; margin: 0; padding-left: 20px; color: var(--provider-muted); font-size: 13px; line-height: 1.5; }
 .auth-password-requirements li[data-met=true] { color: var(--provider-sage-ink); }
+.ui-account-page .auth-password-requirements { color: var(--provider-on-dark-2); }
+.ui-account-page .auth-password-requirements li[data-met=true] { color: var(--provider-on-dark); font-weight: 600; }
 .auth-password-length { width: 100%; height: 8px; }
 .auth-password-length::-webkit-meter-bar { border: 0; border-radius: 5px; background: var(--provider-chip); }
 .auth-password-length::-webkit-meter-optimum-value { border-radius: 5px; background: var(--provider-sage-ink); }
@@ -1380,17 +1382,34 @@ body.ui-auth-page {
 .console-user-filters > label:has([name="page_size"]) { flex-basis: 90px; }
 html:has(body.provider-console) { scroll-behavior: auto; }
 .console-user-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 24px; }
-.console-user-layout > .admin-list-workspace { min-width: 0; }
-.provider-console .console-user-table { min-width: 720px; }
+.console-user-layout > .admin-list-workspace { min-width: 0; container: user-list / inline-size; }
+.provider-console .console-table-panel table.console-user-table { table-layout: fixed; }
 .provider-console .console-user-row.is-selected { background: rgba(185, 166, 242, .16); }
-.provider-console .console-user-table th, .console-user-table .status-pill { white-space: nowrap; }
-.console-user-table td:first-child { min-width: 200px; }
-.console-user-table td:nth-child(2) { min-width: 140px; }
-.console-user-table td:nth-child(2) .console-table-sub { overflow-wrap: normal; }
-.console-user-table td:nth-child(3) { min-width: 180px; }
-.console-user-table td:last-child { min-width: 100px; }
-.console-user-table .console-status-stack { min-width: 0; }
+.console-user-table th:first-child { width: 33%; }
+.console-user-table th:nth-child(2) { width: 25%; }
+.console-user-table th:nth-child(3) { width: 26%; }
+.console-user-table .console-status-stack, .provider-console .console-user-table .console-row-link { min-width: 0; }
+.provider-console .console-user-table .status-pill { max-width: 100%; white-space: normal; }
 .console-user-table .console-row-link .status-pill { margin-top: 6px; }
+.console-user-open, .console-user-mobile-label { display: none; }
+@container user-list (min-width: 641px) and (max-width: 800px) {
+  .provider-console .console-table-panel .console-user-table :is(th, td) { padding-inline: 10px; }
+  .console-user-role { font-size: 13px; }
+}
+@container user-list (max-width: 640px) {
+  .console-user-table, .console-user-table tbody, .console-user-table tr, .console-user-table td { display: block; }
+  .console-user-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .console-user-table tr { padding: 14px 16px; }
+  .console-user-table tr + tr { border-top: 1px solid var(--provider-line); }
+  .provider-console .console-table-panel .console-user-table td { padding: 0; border: 0; }
+  .provider-console .console-table-panel .console-user-row td + td { margin: 8px 0 0 50px; font-size: 13px; }
+  .console-user-table .console-row-link > span:nth-child(2) { min-width: 0; }
+  .console-user-open { flex: none; display: inline-block; margin-left: auto; white-space: nowrap; color: var(--provider-violet-ink); font-size: 13px; font-weight: 600; }
+  .console-user-mobile-label { display: inline; }
+  .provider-console .console-table-panel .console-user-row td.console-mono { font-size: 11px; }
+  .console-user-table .console-status-stack { gap: 0; }
+}
+.console-user-summary, .console-user-editors { scroll-margin-block-start: 12px; }
 .provider-console .console-user-summary.card { margin: 0; padding: 20px; }
 .console-user-summary > header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
 .console-user-summary h2 { margin: 0 0 6px; font-size: 17px; overflow-wrap: anywhere; }
@@ -1656,7 +1675,7 @@ html:has(body.provider-console) { scroll-behavior: auto; }
 .console-deferred { min-width: 0; margin: 12px 0; padding: 12px; border: 1px dashed var(--provider-line-strong); border-radius: 12px; color: var(--provider-muted); }
 .console-deferred legend, .console-planned-label { color: var(--provider-muted); font: 10px/1.5 var(--provider-font-mono); letter-spacing: .06em; text-transform: uppercase; }
 .console-planned-control { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 100%; }
-.console-deferred-actions, .console-document-preview { display: grid; gap: 12px; }
+.console-document-preview { display: grid; gap: 12px; }
 .console-document-preview label { display: grid; gap: 8px; }
 .console-deferred-policy p { margin: 0; font-size: 13px; line-height: 1.5; }
 .provider-console :is(.admin-main, .admin-sidebar) .console-deferred-button,
@@ -1818,14 +1837,11 @@ summary.console-account-method-row { list-style: none; cursor: pointer; }
 summary.console-account-method-row:focus-visible { outline: 3px solid var(--provider-violet-ink); outline-offset: -4px; border-radius: 8px; }
 summary.console-account-method-row::-webkit-details-marker { display: none; }
 .console-account-method-row > .button { min-height: 40px; font-size: 13px; }
-.console-account-method-label { display: grid; gap: 4px; min-width: 0; }
-.console-account-method-label strong { overflow-wrap: anywhere; }
+.console-account-method-label { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .console-account-method-label small { color: var(--provider-muted); font-size: 13px; }
 .console-account-method-content { padding: 0 20px 20px; border-top: 1px solid var(--provider-line); }
 .console-account-method-content > .page-lead { margin-top: 16px; font-size: 13px; }
 .console-account-method-content > h3 { margin: 16px 0 8px; }
-.console-account-future { border-top: 1px solid var(--provider-line); background: rgba(26, 22, 32, .025); }
-.console-account-future .status-pill { min-width: 32px; justify-content: center; }
 
 .console-session small { overflow-wrap: anywhere; }
 .console-session-times { display: flex; flex-wrap: wrap; gap: 12px 32px; font-size: 13px; }

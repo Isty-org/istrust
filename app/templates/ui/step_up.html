@@ -1,7 +1,33 @@
 
 {% extends "ui/base.html" %}
 {% from "ui/auth_icons.html" import auth_icon %}
-{% block title %}{{ _('Подтвердите, что это вы') }} — {{ _('{provider_name}') }}{% endblock %}
+{% set title = {
+  '/ui/profile?edit=name': _('Подтвердите изменение имени'),
+  '/ui/profile?edit=username': _('Подтвердите изменение логина'),
+  '/ui/profile?edit=email': _('Подтвердите изменение почты'),
+  '/ui/profile?edit=phone': _('Подтвердите изменение телефона'),
+  '/ui/security/password': _('Подтвердите смену пароля'),
+  '/ui/profile/delete': _('Подтвердите личность для удаления аккаунта'),
+  '/ui/profile/data': _('Подтвердите личность для выгрузки данных'),
+  '/ui/security': _('Подтвердите изменение настроек защиты'),
+  '/ui/security/totp': _('Подтвердите изменение входа по коду из приложения'),
+  '/ui/security/passkeys': _('Подтвердите управление ключами входа'),
+  '/ui/security/backup-codes': _('Подтвердите управление резервными кодами'),
+  '/ui/linked-identities': _('Подтвердите изменение внешних входов'),
+  '/ui/sessions': _('Подтвердите управление сеансами')
+}.get(next, _('Подтвердите, что это вы')) %}
+{% if intent_factor %}{% set title = _('Подтвердите удаление ключа входа') %}
+{% elif next.startswith('/ui/services/') %}{% set title = _('Подтвердите изменение доступа сервиса') %}{% endif %}
+{% set entering_proof = method in methods and (method in ['password', 'totp'] or (method == 'email' and attempt)) %}
+{% macro email_request(label) %}
+<form method="post" action="/ui/confirm/email">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <input type="hidden" name="intent_factor" value="{{ intent_factor.id if intent_factor else '' }}">
+  <button class="stepup-option" type="submit">{{ auth_icon('mail') }}{{ label }}</button>
+</form>
+{% endmacro %}
+{% block title %}{{ title }} — {{ _('{provider_name}') }}{% endblock %}
 {% block body_class %}stepup-page{% endblock %}
 {% block shell_header %}{% endblock %}
 {% block shell_footer %}{% endblock %}
@@ -16,13 +42,18 @@
 <dialog open class="stepup-dialog" aria-modal="true" aria-labelledby="stepup-title" aria-describedby="stepup-description" data-stepup-dialog>
   <a class="stepup-close" href="{{ next }}" aria-label="{{ _('Закрыть') }}">×</a>
   <span class="stepup-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
-  <header><h1 id="stepup-title">{{ _('Подтвердите, что это вы') }}</h1><p id="stepup-description">{% if intent_factor %}{{ _('Вы удаляете passkey «{name}». Для таких действий нужен свежий вход.').format(name=intent_factor.name) }}{% else %}{{ _('Для таких действий нужен свежий вход.') }}{% endif %}</p></header>
+  <header>
+    <h1 id="stepup-title">{{ title }}</h1>
+    <p id="stepup-description">{% if intent_factor %}{{ _('Выбранный ключ входа — «{name}».').format(name=intent_factor.name) }}
+    {% elif entering_proof %}{{ _('После проверки вы вернётесь к действию.') }}
+    {% else %}{{ _('Выберите, как подтвердить личность.') }}{% endif %}</p>
+  </header>
   {% if error %}<p class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
   {% if method in ['password', 'totp'] and method in methods %}
     <form method="post" action="/ui/confirm" class="ui-form stepup-proof">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="method" value="{{ method }}">
       <input type="hidden" name="intent_factor" value="{{ intent_factor.id if intent_factor else '' }}">
-      {% if method == 'password' %}<label for="stepup-password">{{ _('Пароль') }}</label><span class="password-field"><input id="stepup-password" name="current_password" type="password" required autocomplete="current-password" maxlength="2048" autofocus></span>
+      {% if method == 'password' %}<label for="stepup-password">{{ _('Ваш текущий пароль {provider_name}') }}</label><span class="password-field"><input id="stepup-password" name="current_password" type="password" required autocomplete="current-password" maxlength="2048" autofocus></span>
       {% else %}<label for="stepup-totp">{{ _('Код из приложения') }}</label><input id="stepup-totp" name="mfa_code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" autofocus>{% endif %}
       <button type="submit" class="stepup-primary">{{ _('Подтвердить') }}</button>
     </form>
@@ -34,7 +65,13 @@
       <button type="submit" class="stepup-primary">{{ _('Подтвердить') }}</button>
     </form>
     <p class="stepup-help">{{ _('Повторная отправка доступна через минуту.') }}</p>
+    {{ email_request(_('Отправить код ещё раз')) }}
   {% endif %}
+  {% if entering_proof %}
+    {% if methods|length > 1 %}
+    <a class="stepup-option" href="/ui/confirm?{{ {'next': next, 'intent_factor': intent_factor.id if intent_factor else ''} | urlencode }}">{{ _('Другой способ') }}</a>
+    {% endif %}
+  {% elif methods %}
   {% if 'passkey' in methods %}
     <form method="post" action="/ui/confirm" data-passkey-step-up data-opening="{{ _('Открываем системное окно passkey...') }}" data-failed="{{ _('Passkey не подтверждён') }}" data-cancelled="{{ _('Вы отменили вход с passkey. Выберите другой способ или попробуйте снова.') }}" data-unsupported="{{ _('Браузер не поддерживает passkeys.') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="method" value="passkey">
@@ -43,13 +80,14 @@
     </form>
     <noscript><p class="stepup-help">{{ _('Для passkey включите JavaScript или выберите другой способ.') }}</p></noscript>
   {% endif %}
-  {% if methods %}<div class="stepup-options">
-    {% if 'passkey' in methods or method %}<p class="stepup-or">{{ _('Или') }}</p>{% endif %}
+  {% if methods|length > 1 or 'passkey' not in methods %}<div class="stepup-options">
+    {% if 'passkey' in methods %}<p class="stepup-or">{{ _('Или') }}</p>{% endif %}
     {% for option in methods if option != 'passkey' %}
-      {% if option == 'email' %}<form method="post" action="/ui/confirm/email"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="intent_factor" value="{{ intent_factor.id if intent_factor else '' }}"><button class="stepup-option" type="submit">{{ auth_icon('mail') }}{{ _('Код на {email}').format(email=user.normalized_email) }}</button></form>
+      {% if option == 'email' %}{{ email_request(_('Код на {email}').format(email=user.normalized_email)) }}
       {% else %}<a class="stepup-option" href="/ui/confirm?{{ {'next': next, 'method': option, 'intent_factor': intent_factor.id if intent_factor else ''} | urlencode }}">{{ auth_icon(option) }}{{ _('Пароль') if option == 'password' else _('Код из приложения') }}</a>{% endif %}
     {% endfor %}
-  </div>{% else %}<p class="stepup-help" role="status">{{ _('Сейчас нет доступного способа подтверждения. Обратитесь в поддержку.') }}</p>{% endif %}
+  </div>{% endif %}
+  {% else %}<p class="stepup-help" role="status">{{ _('Сейчас нет доступного способа подтверждения. Обратитесь в поддержку.') }}</p>{% endif %}
   <p class="stepup-window"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{ _('Следующие 10 минут подтверждать снова не придётся.') }}</span></p>
 </dialog>
 <script src="/static/webauthn-codec.js?v=1" defer></script><script src="/static/ui-passkeys.js?v=5" defer></script><script src="/static/step-up.js?v=2" defer></script>

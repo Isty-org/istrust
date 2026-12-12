@@ -4,7 +4,7 @@
 
 
 {% extends "admin/base.html" %}
-{% block head_extra %}{% if passkey_enabled %}<script src="/static/webauthn-codec.js?v=1" defer></script><script src="/static/admin-passkeys.js?v=2" defer></script>{% endif %}{% endblock %}
+{% block head_extra %}{% if passkey_enabled %}<script src="/static/webauthn-codec.js?v=1" defer></script><script src="/static/admin-passkeys.js?v=3" defer></script>{% endif %}{% endblock %}
 {% block content %}
 {{ admin_page_header(
   _('Мой аккаунт'),
@@ -13,7 +13,6 @@
   _('Многие изменения в админке требуют TOTP-код администратора. Настройте его здесь перед включением строгих политик и сохранением критичных разделов.'),
   actions=[{'label': 'Выйти из консоли', 'href': '/admin/logout', 'secondary': true}]
 ) }}
-{% from 'admin/_components.html' import deferred_button with context %}
 {% set factors = factors | rejectattr('credential.account_only') | list %}
 {% set confirmed_totp = factors | selectattr('confirmed') | selectattr('secret_ciphertext') | list %}
 
@@ -58,14 +57,18 @@
           <form method="post" action="/admin/account/totp/revoke" class="form-grid account-factor-form" data-submit-label="{{ _('Отключаем…') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="factor_id" value="{{ factor.id }}">
+            {% if admin.password_hash %}
             <div class="account-factor-field">
-              <label class="field-title" for="account-revoke-password-{{ factor.id }}">{{ _('Текущий пароль') }}</label>
+              <label class="field-title" for="account-revoke-password-{{ factor.id }}">{{ _('Ваш пароль администратора') }}</label>
               <div class="password-field">
-                <input id="account-revoke-password-{{ factor.id }}" type="password" name="current_password" autocomplete="current-password">
+                <input id="account-revoke-password-{{ factor.id }}" type="password" name="current_password" autocomplete="current-password"{% if not confirmed_totp %} required{% endif %}>
                 <button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать текущий пароль') }}">{{ _('Показать') }}</button>
               </div>
             </div>
-            <label><span class="field-title">{{ _('TOTP-код') }}</span><input id="account-revoke-totp-{{ factor.id }}" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+            {% endif %}
+            {% if confirmed_totp %}
+            <label><span class="field-title">{{ _('Или ваш код из приложения') if admin.password_hash else _('Ваш код из приложения') }}</span><input id="account-revoke-totp-{{ factor.id }}" name="mfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"{% if not admin.password_hash %} required{% endif %}></label>
+            {% endif %}
             <button type="submit" class="danger">{{ _('Отключить') }}</button>
           </form>
         {% endif %}
@@ -82,12 +85,12 @@
         <p class="wide field-note">{{ _('Введите текущий пароль или код из приложения.') }}</p>
       {% endif %}
       {% if admin.password_hash %}
-        <label><span class="field-title">{{ _('Текущий пароль') }}</span>
+        <label><span class="field-title">{{ _('Ваш пароль администратора') }}</span>
           <input type="password" name="current_password" autocomplete="current-password"{% if not confirmed_totp %} required{% endif %}>
         </label>
       {% endif %}
       {% if confirmed_totp %}
-        <label><span class="field-title">{{ _('TOTP-код') }}</span>
+        <label><span class="field-title">{{ _('Или ваш код из приложения') if admin.password_hash else _('Ваш код из приложения') }}</span>
           <input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"{% if not admin.password_hash %} required{% endif %}>
         </label>
       {% endif %}
@@ -108,8 +111,22 @@
     <summary class="console-account-method-row"><span class="console-account-method-label"><strong>{{ _('Passkey') }}</strong><small>{{ _('Быстрее кода и защищён от фишинга') }}</small></span><span class="status-pill {{ 'ok' if passkeys else 'off' }}">{{ _('есть') if passkeys else _('нет') }}</span><span class="button{% if passkeys or not passkey_enabled %} secondary{% endif %}">{{ _('Управлять') if passkeys else _('Добавить') if passkey_enabled else _('Подробнее') }}</span></summary>
     {% include 'admin/_account_passkeys.html' %}
   </details>
-  <div class="console-account-method-row console-account-future" id="console-account-password"><span class="console-account-method-label"><strong>{{ _('Пароль') }}</strong><small>{{ _('Настроено') if admin.password_hash else _('Не настроено') }}</small></span><span aria-hidden="true"></span>{{ deferred_button(_('Сменить')) }}</div>
-  <div class="console-account-method-row console-account-future" id="console-account-backup"><span class="console-account-method-label"><strong>{{ _('Резервные коды') }}</strong><small>—</small></span><span class="status-pill off">—</span>{{ deferred_button(_('Новый набор')) }}</div>
+  <div class="console-account-method console-account-method-row" id="console-account-password">
+    <div class="console-account-method-label">
+      <strong>{{ _('Пароль') }}</strong>
+      {% if admin.password_hash %}
+        <small>{% if own_profile_open %}{{ _('Пароль меняется в личном кабинете этой учётной записи.') }}{% else %}{{ _('Войдите в кабинет как {account} и выберите «Защита» → «Пароль».').format(account=admin.email or admin.username or admin.id) }}{% endif %}</small>
+      {% endif %}
+    </div>
+    <span class="status-pill {{ 'ok' if admin.password_hash else 'off' }}">{{ _('Настроено') if admin.password_hash else _('Не настроено') }}</span>
+    {% if admin.password_hash %}
+      {% if own_profile_open %}
+        <a class="button secondary" href="/ui/security/password">{{ _('Сменить пароль в кабинете') }}</a>
+      {% else %}
+        <a class="button secondary" href="/ui/login?next=/ui/security">{{ _('Войти в кабинет') }}</a>
+      {% endif %}
+    {% endif %}
+  </div>
 </section>
 {% include 'admin/_account_sessions.html' %}
 {% endblock %}
