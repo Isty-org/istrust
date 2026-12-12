@@ -1,0 +1,137 @@
+
+
+
+{% extends "admin/base.html" %}
+{% block content %}
+{% import "admin/_components.html" as c with context %}
+{% import "admin/_help.html" as ui %}
+{{ admin_page_header(_('Сервисы'), help_title=_('Что такое сервис'), help_body=_('Для каждого продукта или среды задаются адрес возврата, разрешённые источники запросов и права доступа.'), actions=[{'href':'/admin/integration-guide','label':_('Подключить сервис')}] if admin.is_superuser else []) }}
+{% if admin.is_superuser and secret_once %}
+<div class="secret-once" role="status"><b>{{ _('Секрет сервиса покажется один раз:') }}</b><br><code>{{ secret_once }}</code><p class="muted">{{ _('Сразу передайте его ответственному разработчику или сохраните в защищённом хранилище секретов.') }}</p></div>
+{% endif %}
+<div class="console-service-controls">
+  <nav class="console-filter-tabs" aria-label="{{ _('Фильтр сервисов') }}">
+    {% for item in filters %}<a href="{{ item.href }}"{% if item.key == view %} aria-current="page"{% endif %}>{{ _(item.label) }}</a>{% if item.key == 'active' %}{{ c.deferred_button('Тестовые') }}{% endif %}{% endfor %}
+  </nav>
+  <form method="get" action="/admin/clients" class="console-service-search" role="search">
+    <input type="hidden" name="view" value="{{ view }}">
+    <label class="sr-only" for="service-search">{{ _('Название или client_id') }}</label>
+    <input id="service-search" name="q" type="search" maxlength="120" value="{{ query }}" placeholder="{{ _('Название или client_id') }}" autocomplete="off">
+    <button type="submit" class="secondary">{{ _('Найти') }}</button>
+  </form>
+</div>
+{% if query or view != 'all' %}<p class="field-note">{{ _('Найдено:') }} {{ clients | length }} / {{ total_clients }}</p>{% endif %}
+<section id="client-list" class="console-table-panel table-scroller" role="region" tabindex="0" aria-label="{{ _('Список сервисов') }}">
+  <table class="console-service-table">
+    <thead><tr><th>{{ _('Сервис') }}</th><th>{{ _('Тип') }}</th><th>{{ _('Права') }}</th><th>PKCE</th><th>{{ _('Статус') }}</th></tr></thead>
+    <tbody>
+    {% for c in clients %}
+      <tr class="console-service-row">
+        <td><a class="console-row-link" href="/admin/clients/{{ c.id }}" aria-label="{{ _('Управлять') }}: {{ c.name }}">
+          {% if client_brands[c.id].login_logo_light %}<span class="console-service-logo"><img src="{{ client_brands[c.id].login_logo_light }}" alt="" width="64" height="28" loading="lazy"></span>{% else %}<span class="console-avatar" aria-hidden="true">{{ c.name[:2] | upper }}</span>{% endif %}
+          <span><strong>{{ c.name }}</strong><span class="console-table-sub console-mono">{{ c.client_id }}{% if client_brands[c.id].display_domain %} · {{ client_brands[c.id].display_domain }}{% endif %}</span></span>
+        </a></td>
+        <td>{{ _('Публичное') if c.client_type == 'public' else _('Серверное') }}</td>
+        <td class="console-table-scopes"><code>{{ c.scopes | join(' ') }}</code></td>
+        <td><span class="status-pill {{ 'ok' if c.require_pkce else 'off' }}">{{ _('включён') if c.require_pkce else _('выключен') }}</span></td>
+        <td><span class="status-pill {{ 'ok' if c.is_active else 'off' }}">{{ _('активно') if c.is_active else _('выключено') }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5"><div class="cardless-note">
+        {% if query or view != 'all' %}
+        <b>{{ _('Сервисы не найдены') }}</b><p><a href="/admin/clients">{{ _('Сбросить фильтры') }}</a></p>
+        {% else %}
+        <b>{{ _('Сервисов пока нет.') if admin.is_superuser else _('Вам пока не назначены сервисы.') }}</b><p>{{ _('Создайте первый сервис в форме создания, затем вернитесь к мастеру подключения.') if admin.is_superuser else _('Попросите суперадминистратора назначить нужные сервисы.') }}</p>{% if admin.is_superuser %}<a class="button" href="/admin/clients?new=1#create-client">{{ _('Создать сервис') }}</a>{% endif %}
+        {% endif %}
+      </div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </section>
+<p class="field-note">{{ _('Логотип, домен и описание сервиса видны людям на экране входа. Заполняйте их до запуска.') }}</p>
+{% if admin.is_superuser %}
+<details class="technical-details console-create-client"{% if request.query_params.get('new') == '1' %} open{% endif %}>
+  <summary>{{ _('Создать сервис') }}</summary>
+  <section class="technical-details-body" id="create-client">
+  <div class="section-heading-row">
+    <h2 class="section-heading">{{ _('Создать сервис') }}</h2>
+    {% call ui.help(_('Когда создавать')) %}
+      <strong>{{ _('Подготовьте подключение заранее') }}</strong>
+      <p>{{ _('Создавайте запись перед подключением нового сайта, мобильного приложения или серверного сервиса к единому входу.') }}</p>
+      <p>{{ _('После сохранения передайте выданный') }} <code>client_id</code> {{ _('разработчикам подключаемого продукта.') }}</p>
+    {% endcall %}
+    {% call ui.help(_('Адреса и права')) %}
+      <strong>{{ _('Проверьте границы доступа') }}</strong>
+      <p>{{ _('Адрес возврата должен точно совпадать с настройкой сервиса, включая путь и протокол') }} <code>https://</code>{{ _('. Разрешённые источники указываются как домены фронтенда без пути, по одному на строку.') }}</p>
+      <ul>
+        <li><code>openid</code> {{ _('нужен для входа через OIDC.') }}</li>
+        <li><code>profile</code>, <code>email</code> {{ _('и') }} <code>phone</code> {{ _('открывают соответствующие данные профиля.') }}</li>
+        <li><code>offline_access</code> {{ _('разрешает выдавать refresh token для долгой сессии.') }}</li>
+        <li><code>authorization_code</code> {{ _('используется для входа пользователя,') }} <code>refresh_token</code> {{ _('— для продления сессии.') }}</li>
+        <li><code>client_credentials</code> {{ _('нужен только для обмена между серверными сервисами без пользователя.') }}</li>
+      </ul>
+    {% endcall %}
+    {% call ui.help(_('Тип и PKCE')) %}
+      <strong>{{ _('Выберите модель сервиса') }}</strong>
+      <p><b>{{ _('Публичное') }}</b> {{ _('— сайт в браузере, мобильное или настольное приложение: секрет не выдаётся.') }} <b>{{ _('Серверное') }}</b> {{ _('— backend или BFF, который умеет безопасно хранить секрет.') }}</p>
+      <p>{{ _('PKCE снижает риск перехвата кода входа. Для публичных сервисов оставляйте PKCE S256 включённым; отключайте его только для старой интеграции, если понимаете последствия.') }}</p>
+    {% endcall %}
+  </div>
+  <details class="technical-details">
+    <summary>{{ _('Какой тип сервиса выбрать') }}</summary>
+    <div class="technical-details-body">
+      <div class="choice-grid">
+        <div class="choice-card"><h3>{{ _('Сайт или SPA') }}</h3><p>{{ _('Публичный сервис, точный callback и PKCE S256.') }}</p><strong>{{ _('Секрет не нужен') }}</strong></div>
+        <div class="choice-card"><h3>{{ _('Мобильное приложение') }}</h3><p>{{ _('Deep link или callback, публичный тип и PKCE S256.') }}</p><strong>{{ _('Проверить возврат') }}</strong></div>
+        <div class="choice-card"><h3>{{ _('Backend/BFF') }}</h3><p>{{ _('Серверный тип, секрет хранится только на backend.') }}</p><strong>{{ _('Секрет один раз') }}</strong></div>
+        <div class="choice-card"><h3>{{ _('Сервис без человека') }}</h3><p>{{ _('Минимальные права для обмена между сервисами.') }}</p><strong>{{ _('Без лишних scope') }}</strong></div>
+      </div>
+      <p class="page-lead">{{ _('Создайте отдельную запись для каждой среды: разработка, тест, production. Обратный адрес не должен теряться.') }}</p>
+    </div>
+  </details>
+  <details class="technical-details">
+    <summary>{{ _('Памятка по подключению') }}</summary>
+    <div class="technical-details-body">
+      <div class="split-lab">
+        <div>
+          <h3>{{ _('Что заполнить здесь') }}</h3>
+          <ol class="mini-steps">
+            <li><div><strong>{{ _('Название') }}</strong><small>{{ _('Чтобы команда понимала, какой продукт и среда подключены.') }}</small></div></li>
+            <li><div><strong>{{ _('Адрес возврата') }}</strong><small>{{ _('Куда вернуть пользователя после входа.') }}</small></div></li>
+            <li><div><strong>{{ _('Права доступа') }}</strong><small>{{ _('Какие данные профиля сервис может запросить.') }}</small></div></li>
+          </ol>
+        </div>
+        <div>
+          <h3>{{ _('Что сделать в продукте') }}</h3>
+          <ol class="mini-steps">
+            <li><div><strong>{{ _('Сделать callback') }}</strong><small>{{ _('Страница принимает код входа.') }}</small></div></li>
+            <li><div><strong>{{ _('Проверить state') }}</strong><small>{{ _('Защита от подмены ответа.') }}</small></div></li>
+            <li><div><strong>{{ _('Назначать роли у себя') }}</strong><small>{{ _('{provider_name} не хранит бизнес-роли продукта.') }}</small></div></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </details>
+  <form method="post" action="/admin/clients" class="form-grid" data-submit-label="{{ _('Создаём…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="field-story"><span>{{ _('Шаг 1') }}</span><span class="field-title">{{ _('Название') }}</span><input name="name" required></label>
+    <label class="field-story"><span>{{ _('Шаг 2') }}</span><span class="field-title">{{ _('Тип') }}</span>
+      <select name="client_type">
+        <option value="public">{{ _('Публичное: сайт, мобильное или настольное приложение + PKCE') }}</option>
+        <option value="confidential">{{ _('Серверное: backend, BFF или закрытый сервис') }}</option>
+      </select>
+    </label>
+    <label class="field-story"><span>{{ _('Шаг 3') }}</span><span class="field-title">{{ _('Адреса возврата') }}</span><textarea name="redirect_uris" rows="3" placeholder="https://app.example.ru/callback"></textarea><span class="field-note">{{ _('Точный адрес callback, один адрес на строку.') }}</span></label>
+    <label class="field-story"><span>{{ _('Шаг 4') }}</span><span class="field-title">{{ _('Разрешённые источники запросов') }}</span><textarea name="allowed_origins" rows="3" placeholder="https://app.example.ru"></textarea><span class="field-note">{{ _('Домены фронтенда без пути, по одному на строку.') }}</span></label>
+    <label class="field-story"><span>{{ _('Шаг 5') }}</span><span class="field-title">{{ _('Права доступа') }}</span><input name="scopes" value="openid profile email phone offline_access"></label>
+    <label class="field-story"><span>{{ _('Шаг 6') }}</span><span class="field-title">{{ _('Способы получения токенов') }}</span><input name="grant_types" value="authorization_code refresh_token"></label>
+    <label class="inline"><input type="checkbox" name="require_pkce" checked> <span class="field-title">{{ _('Требовать PKCE S256') }}</span></label>
+    <button type="submit">{{ _('Создать') }}</button>
+  </form>
+</section>
+</details>
+{% endif %}
+<details class="technical-details"><summary>{{ _('Работа со списком') }}</summary><div class="technical-details-body">
+<p>{{ _('Передайте') }} <code>client_id</code> {{ _('разработчикам подключаемого продукта. В карточке можно изменить разрешения, отключить сервис или удалить уже отключённый.') }}</p>
+</div></details>
+{% endblock %}

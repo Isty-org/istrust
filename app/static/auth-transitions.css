@@ -1,0 +1,28 @@
+
+/* Opt in only on the email, password, passkey and regional entry pages. */
+@media (scripting: enabled) {
+  @view-transition { navigation: auto; }
+}
+
+.ui-auth-page .auth-panel { view-transition-name: auth-card; }
+.ui-auth-page .auth-header { view-transition-name: auth-header; }
+.ui-auth-page .auth-footer { view-transition-name: auth-footer; }
+.ui-auth-page .auth-service-pills { view-transition-name: auth-service; }
+
+::view-transition-group(*) {
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
+}
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; }
+::view-transition-old(auth-card),
+::view-transition-new(auth-card) {
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+  animation-duration: 140ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  ::view-transition-group(*) { animation: none; }
+}

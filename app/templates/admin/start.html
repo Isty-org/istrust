@@ -1,0 +1,84 @@
+
+
+{% extends "admin/base.html" %}
+{% from "ui/auth_icons.html" import auth_icon %}
+{% block content %}
+{% set step = request.query_params.get('step', 'target') %}
+{% if step not in ['target', 'methods', 'recovery', 'preview', 'check'] %}{% set step='target' %}{% endif %}
+<p class="console-breadcrumb"><a href="/admin/dashboard">← {{ _('Обзор') }}</a></p>
+{{ admin_page_header(_('Мастер запуска')) }}
+<section class="console-start" data-stepper-root>
+  <nav class="console-start-steps" aria-label="{{ _('Шаги запуска') }}">
+  {% for id, title in [('target', _('Куда подключаем')), ('methods', _('Как люди входят')), ('recovery', _('Как восстановить доступ')), ('preview', _('Что увидит пользователь')), ('check', _('Проверка'))] %}
+    <a class="{% if step == id %}is-active{% endif %}" href="/admin/start?step={{ id }}{% if preview_client %}&amp;client={{ preview_client.id }}{% endif %}#step-panel-{{ id }}" data-step-target="{{ id }}" aria-controls="step-panel-{{ id }}"{% if step == id %} aria-current="step"{% endif %}><span class="console-step-number" aria-hidden="true">{{ loop.index }}</span><span>{{ title }}</span></a>
+  {% endfor %}
+  </nav>
+  <div class="console-client-layout">
+    <div class="console-client-main">
+    <section class="card{% if step == 'target' %} is-active{% endif %}" id="step-panel-target" data-step-panel="target"{% if step != 'target' %} hidden{% endif %}>
+      <h2>{{ _('Шаг 1. Выберите продукт') }}</h2>
+      <div class="action-split">
+        <div><h3>{{ _('Сделать здесь') }}</h3><p>{{ _('Создайте сервис и укажите точный адрес возврата.') }}</p><a class="button" href="/admin/clients">{{ _('Подключить сервис') }}</a></div>
+        <div><h3>{{ _('Сделать в продукте') }}</h3><p>{{ _('Подготовьте callback-страницу и хранение локальных ролей по идентификатору пользователя.') }}</p><a class="button secondary" href="/admin/integration-guide">{{ _('Открыть подсказку') }}</a></div>
+      </div>
+    </section>
+
+    <section class="console-start-methods{% if step == 'methods' %} is-active{% endif %}" id="step-panel-methods" data-step-panel="methods"{% if step != 'methods' %} hidden{% endif %}>
+      <h2>{{ _('Шаг 2. Выберите способы входа') }}</h2>
+      <p class="page-lead">{{ _('Способы входа общие для всех сервисов. Предпросмотр показывает сохранённые настройки.') }}</p>
+      {% with return_to='start', compact_choices=true %}{% include "admin/_method_catalog.html" %}{% endwith %}
+    </section>
+
+    <section class="card{% if step == 'recovery' %} is-active{% endif %}" id="step-panel-recovery" data-step-panel="recovery"{% if step != 'recovery' %} hidden{% endif %}>
+      <h2>{{ _('Шаг 3. Не оставьте человека без двери назад') }}</h2>
+      <p class="page-lead">{{ _('Перед включением второго фактора настройте восстановление: email, резервные коды или понятный регламент поддержки.') }}</p>
+      <div class="action-split">
+        <div><h3>{{ _('Обязательно') }}</h3><p>{{ _('Резервные коды при включении MFA и понятные инструкции на пользовательской странице.') }}</p></div>
+        <div><h3>{{ _('Можно позже') }}</h3><p>{{ _('Более строгие правила опасных операций и двух администраторов для критичных изменений.') }}</p></div>
+      </div>
+      <a class="button" href="/admin/settings#backup">{{ _('Настроить восстановление') }}</a>
+    </section>
+
+    <section class="card{% if step == 'preview' %} is-active{% endif %}" id="step-panel-preview" data-step-panel="preview"{% if step != 'preview' %} hidden{% endif %}>
+      <h2>{{ _('Шаг 4. Посмотрите глазами пользователя') }}</h2>
+      <p class="page-lead">{{ _('Пользователь не должен знать названия протоколов. Он должен понимать, куда ввести email, где получить код и как усилить защиту.') }}</p>
+      <div class="guide-table">
+        <div><b>{{ _('Вход') }}</b><p>{{ _('Проверьте форму и опубликованные кнопки.') }}</p><a href="/ui/login">/ui/login</a></div>
+        <div><b>{{ _('Регистрация') }}</b><p>{{ _('Проверьте согласие на ПДн и подсказки.') }}</p><a href="/ui/register">/ui/register</a></div>
+        <div><b>{{ _('Безопасность') }}</b><p>{{ _('Проверьте рекомендации по защите.') }}</p><a href="/ui/security">/ui/security</a></div>
+      </div>
+    </section>
+
+    <section class="card{% if step == 'check' %} is-active{% endif %}" id="step-panel-check" data-step-panel="check"{% if step != 'check' %} hidden{% endif %}>
+      <h2>{{ _('Шаг 5. Проверьте перед публикацией') }}</h2>
+      <div class="guide-checklist">
+        {% for step in readiness.steps %}
+          <label class="inline"><input type="checkbox" disabled {% if step.done %}checked{% endif %}> {{ _(step.label) }} — {{ _(step.hint) }}</label>
+        {% endfor %}
+      </div>
+      <div class="button-row">
+        <a class="button" href="/admin/audit">{{ _('Проверить аудит') }}</a>
+        <a class="button secondary" href="/ready">{{ _('Проверить readiness') }}</a>
+      </div>
+    </section>
+    </div>
+    <aside class="console-service-preview">
+      <h2 class="console-mono">{{ _('Сохранённый вид входа') }}</h2>
+      {% if clients %}
+      <form method="get" action="/admin/start" class="form-grid compact">
+        <input type="hidden" name="step" value="{{ step }}">
+        <label><span class="field-title">{{ _('Сервис') }}</span><select name="client">{% for item in clients %}<option value="{{ item.id }}"{% if preview_client and item.id == preview_client.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label><button type="submit" class="secondary">{{ _('Показать') }}</button>
+      </form>
+      {% endif %}
+      <div class="console-service-stage" aria-hidden="true"><div class="console-login-preview">
+        {% if preview_brand %}{% with login_service=preview_brand %}{% include "ui/service_chip.html" %}{% endwith %}{% endif %}
+        <strong>{{ _('Войдите, чтобы продолжить') if preview_brand else _('Вход в сервисы {operator_name}') }}</strong>
+        {% if 'email_otp' in enabled_methods %}<span class="console-preview-field"></span><span class="console-preview-primary">{{ _('Получить код') }}</span>
+        {% elif 'password' in enabled_methods %}<span class="console-preview-field"></span><span class="console-preview-primary">{{ _('Войти') }}</span>{% endif %}
+        <div class="console-preview-alternatives">{% if 'webauthn_passkeys_adapter' in enabled_methods %}<span>{{ _('Passkey') }}</span>{% endif %}{% if 'password' in enabled_methods and 'email_otp' in enabled_methods %}<span>{{ _('Пароль') }}</span>{% endif %}{% if readiness.has_external_login %}<span>{{ _('Внешние входы') }}</span>{% endif %}</div>
+      </div></div>
+      <a href="/ui/login">{{ _('Открыть настоящий экран входа') }}</a>
+    </aside>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,35 @@
+
+
+{% extends "ui/auth_base.html" %}
+{% set auth_intermediate = true %}
+{% block title %}{{ _('Создаём ваш {provider_name}') if proved else _('Введите код из письма') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel">
+  <a class="auth-account-pill" href="{{ restart }}" data-login-restart aria-label="{{ _('Начать вход заново') }}: {{ account_email }}"><span aria-hidden="true">←</span> {{ account_email }}</a>
+  <header class="ui-page-header">
+    {% if proved %}<p class="auth-verified-label">{{ _('Почта подтверждена') }}</p>{% endif %}
+    <h1>{{ _('Создаём ваш {provider_name}') if proved else _('Введите код из письма') }}</h1>
+    <p>{{ _('Примите условия и продолжите.') if proved else _('Отправили шесть цифр на вашу почту. Письмо обычно приходит в течение минуты.') }}</p>
+  </header>
+  {% if error %}<p id="email-code-error" class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
+  <form method="post" action="/ui/login/email/confirm" class="ui-form" data-submit-label="{{ _('Продолжаем…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="attempt" value="{{ attempt }}">
+    {% if proved %}
+      {% if documents_version %}<input type="hidden" name="documents_version" value="{{ documents_version }}">{% endif %}
+      <div class="ui-field"><label for="reg-name">{{ _('Как к вам обращаться') }}</label><input id="reg-name" name="display_name" autocomplete="name" maxlength="100" value="{{ display_name }}" aria-describedby="reg-name-hint"><p id="reg-name-hint" class="ui-hint">{{ _('Имя увидят сервисы, в которые вы войдёте.') }}</p></div>
+      {% if documents %}<p><a href="{{ document_links.privacy }}" target="_blank" rel="noopener noreferrer">{{ _('Конфиденциальность') }}</a> · <a href="{{ document_links.terms }}" target="_blank" rel="noopener noreferrer">{{ _('Условия использования') }}</a></p>{% endif %}
+      {% if require_personal_data_consent %}<label class="check-row"><input type="checkbox" name="consent_personal_data" value="yes" required><span>{{ documents.consent if documents else _('Я согласен на обработку персональных данных') }}</span></label>{% endif %}
+      <button type="submit" name="action" value="consent">{{ _('Создать и продолжить в {service}', service=login_service.name) if login_service else _('Создать и продолжить') }}</button>
+    {% else %}
+      <div class="ui-field"><label for="email-code">{{ _('Код подтверждения') }}</label>
+        <input id="email-code" class="auth-code-input" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus{% if error %} aria-invalid="true" aria-describedby="email-code-error"{% endif %}></div>
+      <div class="auth-resend-row"><button class="auth-text-button" type="submit" name="action" value="resend" form="email-resend-form" formnovalidate data-resend-seconds="{{ resend_seconds }}" data-resend-label="{{ _('Отправить код ещё раз') }}" data-countdown-label="{{ _('Новый код — через {time}', time='{time}') }}">{{ _('Отправить код ещё раз') }}</button>
+      <details class="auth-mail-help"><summary>{{ _('Письма нет?') }}</summary><p>{{ _('Проверьте папку «Спам» и адрес почты. Через минуту можно запросить новый код.') }}</p><a href="{{ restart }}">{{ _('Изменить почту') }}</a>{% if password_available %}<a href="/ui/login?method=password&amp;attempt={{ attempt | urlencode }}">{{ _('Войти с паролем') }}</a>{% endif %}</details></div>
+      <button type="submit" name="action" value="confirm">{{ _('Войти в {service}', service=login_service.name) if login_service else _('Войти') }}</button>
+      <p class="auth-trust-note">{{ _('Код нужен только на этой странице. Сотрудники {operator_name} и сервисы его не спрашивают — никому его не сообщайте.') }}</p>
+    {% endif %}
+  </form>
+  {% if not proved %}<form id="email-resend-form" method="post" action="/ui/login/email/confirm" hidden><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="attempt" value="{{ attempt }}"></form>{% endif %}
+</section>
+{% endblock %}

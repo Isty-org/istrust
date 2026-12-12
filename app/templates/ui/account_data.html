@@ -1,0 +1,42 @@
+
+{% extends "ui/account_base.html" %}
+{% from "ui/account_confirmation.html" import confirmation_gate with context %}
+{% set page_title = _('Удалить аккаунт') if deleting else _('Данные аккаунта') %}
+{% block title %}{{ page_title }} — {{ _('{provider_name}') }}{% endblock %}
+{% block account_content %}
+<section class="ui-section account-data">
+  <a class="account-back" href="/ui/profile">{{ _('← Профиль') }}</a>
+  <header class="ui-page-header"><p class="ui-eyebrow">{{ _('Аккаунт') }}</p><h1>{{ page_title }}</h1></header>
+  {% if error %}<p role="alert" class="ui-status ui-status--danger">{{ _(error) }}</p>{% endif %}
+  {% if deleting %}
+  <article class="ui-panel">
+    <h2>{{ _('Удаление нельзя отменить') }}</h2>
+    <p class="ui-note">{{ _('Профиль, способы входа, сеансы и доступы из {provider_name} будут удалены. Вы больше не сможете войти с этим аккаунтом.') }}</p>
+    <p class="ui-note">{{ _('Данные в подключённых сервисах и история операций сохраняются по их действующим правилам. Самостоятельно удалить последний аккаунт суперадминистратора нельзя.') }}</p>
+    <form class="ui-form account-action-form" method="post" action="/ui/profile/delete">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="confirm_user_id" value="{{ user.id }}">
+      {{ confirmation_gate(return_to='/ui/profile/delete') }}
+      <label class="inline account-data-confirm"><input type="checkbox" name="confirm_delete" value="yes" required><span>{{ _('Я понимаю последствия и хочу удалить свой аккаунт') }}</span></label>
+      <div class="ui-actions"><button type="submit" class="danger">{{ _('Удалить аккаунт') }}</button><a class="button secondary" href="/ui/profile/data">{{ _('Отмена') }}</a></div>
+    </form>
+  </article>
+  {% else %}
+  <article class="ui-panel">
+    <h2>{{ _('Скачать данные') }}</h2>
+    <p class="ui-note">{{ _('JSON-файл содержит профиль, сервисы и согласия, сеансы, сведения о способах входа, внешних входах и ваших действиях в аудите.') }}</p>
+    <p class="ui-note">{{ _('Пароли, ключи, коды и токены в файл не входят. Выгрузку можно подготовить раз в минуту, размер — до 50 МБ.') }}</p>
+    <form class="ui-form account-action-form" method="post" action="/ui/profile/export" data-no-pending="true">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ confirmation_gate(return_to='/ui/profile/data') }}
+      <button type="submit">{{ _('Скачать JSON') }}</button>
+    </form>
+  </article>
+  <article class="ui-panel">
+    <h2>{{ _('Удалить аккаунт') }}</h2>
+    <p class="ui-note">{{ _('Выгрузка того, что хранит {provider_name}, или удаление аккаунта со всеми доступами.') }}</p>
+    <a class="button danger" href="/ui/profile/delete">{{ _('Удалить аккаунт') }}</a>
+  </article>
+  {% endif %}
+</section>
+{% endblock %}

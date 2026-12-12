@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.ttf binary
+*.png binary
+*.woff2 binary
+*.sha256bin binary

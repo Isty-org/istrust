@@ -1,0 +1,47 @@
+
+{% if default_brand %}
+<svg class="istrust-weave" aria-hidden="true" focusable="false" viewBox="0 0 1440 900" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="weave" x1="0" y1="0" x2="1440" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#407EE2"/>
+      <stop offset=".17" stop-color="#64F6DB"/>
+      <stop offset=".38" stop-color="#99C4F7"/>
+      <stop offset=".6" stop-color="#69D6E7"/>
+      <stop offset=".84" stop-color="#A195FF"/>
+      <stop offset="1" stop-color="#7C6AF4"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#weave)" stroke-width=".95">
+    {% for i in range(42) %}
+    <path d="M0 {{ 530 + 6*i }} C275 {{ -230 + 23*i }} 344 {{ 1000 - 12*i }} 720 450 S1158 {{ 245 + 17*i }} 1440 {{ 550 - 7*i }}"/>
+    {% endfor %}
+  </g>
+</svg>
+{% endif %}
+<div class="auth-orbits" aria-hidden="true">
+  <svg width="1440" height="900" viewBox="0 0 1440 900" fill="none" focusable="false">
+    {% if not default_brand %}
+    <ellipse class="auth-orbit auth-orbit--inner" cx="720" cy="460" rx="390" ry="250"/>
+    <ellipse class="auth-orbit auth-orbit--middle" cx="720" cy="460" rx="560" ry="330"/>
+    <ellipse class="auth-orbit auth-orbit--outer" cx="720" cy="460" rx="700" ry="420" stroke-dasharray="2 7"/>
+    <circle class="auth-planet auth-planet--violet" cx="1070" cy="96" r="4"/>
+    <circle class="auth-planet auth-planet--sage" cx="1149" cy="672" r="5"/>
+    <circle class="auth-planet auth-planet--orange" cx="354" cy="374" r="3.5"/>
+    <circle class="auth-planet auth-planet--light" cx="560" cy="842" r="3"/>
+    {% endif %}
+    {% if not service_collision %}{% for position in service_positions %}{% set service = position.service %}
+      {% if login_service and service.id == login_service.id %}<path class="auth-service-connector" d="M {{ position.x }} {{ position.y }} Q 720 {{ position.y }} 720 460" stroke-dasharray="5 6"/>{% endif %}
+      {% if position.compact %}
+      <foreignObject x="{{ position.x - 66 }}" y="{{ position.y - 16 }}" width="132" height="44"><div xmlns="http://www.w3.org/1999/xhtml" class="auth-orbital-pill{% if login_service and service.id == login_service.id %} is-selected{% endif %}">{% if service.login_logo_dark %}<img src="{{ service.login_logo_dark }}" alt="" width="64" height="24"/>{% else %}{{ service.name }}{% endif %}</div></foreignObject>
+      {% else %}
+      <foreignObject x="{{ position.x - 120 }}" y="{{ position.y - 56 }}" width="240" height="132">
+        <div xmlns="http://www.w3.org/1999/xhtml" class="auth-satellite{% if login_service and service.id == login_service.id %} is-selected{% endif %}">
+          {% if login_service and service.id == login_service.id %}<span class="auth-satellite-request">{{ _('Запрос входа') }}</span>{% endif %}
+          <div class="auth-satellite-heading">{% if service.login_logo_dark %}<img src="{{ service.login_logo_dark }}" alt="" width="80" height="28"/>{% else %}<strong>{{ service.name }}</strong>{% endif %}{% if service.display_domain %}<span>{{ service.display_domain }}</span>{% endif %}</div>
+          {% if service.login_description %}<p>{{ service.login_description }}</p>{% endif %}
+        </div>
+      </foreignObject>
+      {% endif %}
+    {% endfor %}{% endif %}
+  </svg>
+</div>

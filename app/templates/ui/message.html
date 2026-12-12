@@ -1,0 +1,13 @@
+
+
+{% extends "ui/auth_base.html" %}
+{% block title %}{{ _(title) }} — {{ _('{provider_name}') }}{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel">
+  <header class="ui-page-header">
+    <h1>{{ _(title) }}</h1>
+  </header>
+  <p class="ui-status ui-status--info" role="status">{{ _(message) }}</p>
+  <nav class="auth-links" aria-label="{{ _('Навигация по входу') }}"><a href="/ui/login">{{ _('Перейти ко входу') }}</a></nav>
+</section>
+{% endblock %}

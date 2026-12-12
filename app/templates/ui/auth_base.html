@@ -1,0 +1,9 @@
+
+{% extends "ui/base.html" %}
+{% from "ui/auth_icons.html" import auth_icon %}
+{% from "ui/auth_methods.html" import auth_method %}
+{% block body_class %}ui-auth-page{% endblock %}
+{% block shell_backdrop %}{% include "ui/auth_orbits.html" %}{% endblock %}
+{% block shell_header %}{% include "ui/auth_header.html" %}{% endblock %}
+{% block main_class %}ui-auth-shell{% endblock %}
+{% block shell_footer %}{% include "ui/auth_footer.html" %}{% endblock %}

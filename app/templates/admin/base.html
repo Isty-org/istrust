@@ -1,0 +1,125 @@
+
+
+
+
+{% from "admin/_components.html" import page_header as admin_page_header, tabs as admin_tabs, stepper as admin_stepper with context %}
+
+{% macro nav_link(href, label, current=false, match='exact', path=None, canonical=true) -%}
+  {% set nav_path = path or href.split('#')[0] %}
+  <a class="nav-link{% if current %} is-current{% endif %}"
+     href="{{ href }}"
+     data-nav-path="{{ nav_path }}"
+     data-nav-match="{{ match }}"
+     data-nav-current="{{ 'true' if canonical else 'false' }}"
+     {% if current and canonical %}aria-current="page"{% endif %}>{{ label }}</a>
+{%- endmacro %}
+
+{% macro admin_nav(mobile=false) -%}
+  {% set path = request.url.path %}
+  {% set mailings_current = path == '/admin/mailings' or path.startswith('/admin/clients/') and '/mailings' in path %}
+  {% set clients_current = (path == '/admin/clients' or path.startswith('/admin/clients/')) and not mailings_current %}
+  <nav class="topnav admin-nav" aria-label="{{ _('Разделы админки') }}" data-admin-nav>
+    {% if admin.is_superuser %}{{ nav_link('/admin/dashboard', _('Обзор'), path in ['/admin/dashboard', '/admin/start'], path=path if path == '/admin/start' else '/admin/dashboard') }}{% endif %}
+    <details class="nav-group" open><summary>{{ _('Сервисы') }}</summary><div class="nav-menu">
+      {{ nav_link('/admin/clients', _('Сервисы'), clients_current, path=path if clients_current else '/admin/clients') }}
+      {% if operator_console %}{{ nav_link('/admin/mailings', _('Рассылки'), mailings_current, path=path if mailings_current else '/admin/mailings') }}{% endif %}
+      {% if admin.is_superuser %}{{ nav_link('/admin/integration-guide', _('Как подключить'), path == '/admin/integration-guide') }}{% endif %}
+    </div></details>
+    {% if admin.is_superuser %}
+    <details class="nav-group" open><summary>{{ _('Люди') }}</summary><div class="nav-menu">
+      {{ nav_link('/admin/users', _('Пользователи'), path.startswith('/admin/users'), 'prefix') }}
+    </div></details>
+    <details class="nav-group" open><summary>{{ _('Вход') }}</summary><div class="nav-menu">
+      {{ nav_link('/admin/auth-methods', _('Способы входа'), path == '/admin/auth-methods') }}
+      {{ nav_link('/admin/providers', _('Внешние входы'), path.startswith('/admin/providers'), 'prefix') }}
+      {{ nav_link('/admin/mail', _('Почта'), path == '/admin/mail' or path.startswith('/admin/mail/') and not path.startswith('/admin/mail/templates'), path=path if path.startswith('/admin/mail/') and not path.startswith('/admin/mail/templates') else '/admin/mail') }}
+      {{ nav_link('/admin/mail/templates', _('Шаблоны писем'), path.startswith('/admin/mail/templates'), 'prefix') }}
+      {{ nav_link('/admin/sms', _('SMS'), path == '/admin/sms') }}
+    </div></details>
+    <details class="nav-group" open><summary>{{ _('Безопасность') }}</summary><div class="nav-menu">
+      {{ nav_link('/admin/settings', _('Настройки'), path == '/admin/settings') }}
+      {{ nav_link('/admin/audit', _('Аудит'), path == '/admin/audit') }}
+      {{ nav_link('/admin/crypto', _('Криптография'), path == '/admin/crypto') }}
+      {{ nav_link('/admin/documents', _('Документы'), path.startswith('/admin/documents'), 'prefix') }}
+    </div></details>
+    {% endif %}
+    {% if mobile %}<div class="console-mobile-account"><a href="/admin/account"{% if path.startswith('/admin/account') %} aria-current="page"{% endif %}>{{ _('Мой аккаунт') }}</a><a href="/admin/logout">{{ _('Выйти из консоли') }}</a></div>{% endif %}
+  </nav>
+{%- endmacro %}
+
+<!doctype html>
+<html lang="{{ current_locale(request) }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ _(title or 'Консоль') }} — {{ _('{provider_name}') }}</title>
+  <link rel="stylesheet" href="/static/design-system.css?v=27">
+  {% if operator_console %}<link rel="stylesheet" href="/static/operator.css?v=1">{% endif %}
+  <link rel="stylesheet" href="/static/admin.css?v=4">
+  <script src="/static/interface.js?v=5" defer></script>
+  <script src="/static/admin-nav.js?v=4" defer></script>
+  <script src="/static/admin-help.js?v=ux17" defer></script>
+  <script src="/static/admin-tabs.js?v=5" defer></script>
+  <script src="/static/admin-stepper.js?v=5" defer></script>
+  {% if operator_console and admin and admin.is_superuser %}<script src="/static/admin-mail-budget.js?v=1" defer></script>{% endif %}
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="admin-shell provider-console">
+  <a class="skip-link" href="#main-content">{{ _('Перейти к содержимому') }}</a>
+  <div class="admin-layout" data-admin-layout>
+    <aside class="admin-sidebar" id="admin-sidebar" aria-label="{{ _('Навигация администратора') }}">
+      <div class="sidebar-inner">
+        {% include "admin/_brand.html" %}
+        <div class="sidebar-boundary console-environment"><span class="console-environment-dot" aria-hidden="true"></span><span>{{ runtime_environment }} · {{ login_hostname }}</span></div>
+        {{ admin_nav() }}
+        <div class="sidebar-footer">
+          <span class="sidebar-footer-label">{{ _('Текущий администратор') }}</span>
+          <a class="console-admin-link" href="/admin/account"{% if request.url.path.startswith('/admin/account') %} aria-current="page"{% endif %}><span class="console-avatar" aria-hidden="true">{{ (admin.username or admin.email or admin.id)[:2] | upper }}</span><span>{{ admin.email or admin.username or _('Администратор') }}<span class="console-admin-role">{{ _('Суперадминистратор') if admin.is_superuser else _('Администратор сервисов') }}</span></span></a>
+          <a class="console-logout" href="/admin/logout">{{ _('Выйти из консоли') }}</a>
+        </div>
+      </div>
+    </aside>
+    <div class="sidebar-resizer" role="separator" tabindex="0" aria-orientation="vertical"
+         aria-controls="admin-sidebar"
+         aria-label="{{ _('Ширина боковой панели') }}"
+         aria-valuemin="216" aria-valuemax="376" aria-valuenow="256"
+         title="{{ _('Потяните или используйте стрелки для изменения ширины') }}"
+         data-sidebar-resizer hidden></div>
+
+    <div class="admin-main">
+      <header class="topbar admin-header">
+        <div class="admin-header-leading">
+          <details class="admin-mobile-menu" data-mobile-menu>
+            <summary class="admin-nav-toggle" aria-label="{{ _('Открыть меню админки') }}">
+              <span class="admin-nav-toggle-icon" aria-hidden="true">☰</span>
+              <span>{{ _('Меню') }}</span>
+            </summary>
+            <div class="admin-nav-panel">
+              {{ admin_nav(mobile=true) }}
+            </div>
+          </details>
+          <div class="breadcrumb" aria-label="{{ _('Текущий контур') }}">
+            <span class="breadcrumb-label">{{ _('{provider_name}') }}</span>
+            <span aria-hidden="true">/</span>
+            <span>{{ _('Административная консоль') }}</span>
+          </div>
+        </div>
+        <nav class="locale-switcher" aria-label="{{ _('Язык интерфейса') }}">
+          <a href="{{ locale_url(request, 'ru') }}" lang="ru" aria-label="{{ _('Переключить язык на русский') }}"{% if current_locale(request) == 'ru' %} aria-current="true"{% endif %}>RU</a>
+          <a href="{{ locale_url(request, 'en') }}" lang="en" aria-label="{{ _('Переключить язык на английский') }}"{% if current_locale(request) == 'en' %} aria-current="true"{% endif %}>EN</a>
+        </nav>
+        <div class="topbar-account">
+          <span class="topbar-account-label">{{ _('Администратор') }}</span>
+          <a href="/admin/account">{{ admin.email or admin.username or _('Текущий аккаунт') }}</a>
+        </div>
+      </header>
+
+      <main class="container" id="main-content" tabindex="-1">
+        {% if operator_console and admin.is_superuser %}<aside class="flash error" data-mail-budget-banner hidden role="status" aria-live="polite"><a href="/admin/mail">{{ _('Почта требует внимания') }}</a><span data-mail-budget-summary></span></aside>{% endif %}
+        {% if flash %}<div class="flash" role="status" aria-live="polite">{{ _(flash) }}</div>{% endif %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+</body>
+</html>

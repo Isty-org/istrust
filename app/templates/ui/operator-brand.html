@@ -1,0 +1,13 @@
+
+{% if operator_console and not interface_logo %}
+  {% include "operator_private/interface/hosted-brand.html" %}
+{% else %}
+  <a class="ui-brand" href="{{ '/ui' if user else '/ui/login' }}">
+    {% if interface_logo %}
+      <img class="interface-logo" src="{{ interface_logo }}" alt="{{ interface_name }}">
+    {% else %}
+      {% if default_brand %}<img src="/static/istrust-mark.svg" alt="" width="34" height="34">{% endif %}
+      {{ interface_name }}
+    {% endif %}
+  </a>
+{% endif %}

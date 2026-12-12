@@ -1,0 +1,52 @@
+
+
+{% extends "ui/auth_base.html" %}
+{% block title %}{{ _('Одноразовый код') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel">
+  <header class="ui-page-header">
+    <h1>{{ _('Одноразовый код') }}</h1>
+    <p class="ui-muted">{{ _('Запросите код на email или телефон, затем введите его в этой форме.') }}</p>
+  </header>
+
+  {% if message %}<p class="ui-status ui-status--success" role="status">{{ _(message) }}</p>{% endif %}
+  {% if error %}<p id="otp-form-error" class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
+
+  <div class="ui-grid two">
+    <form method="post" action="/ui/otp/request" class="ui-form" data-submit-label="{{ _('Отправляем код...') }}"{% if error %} aria-describedby="otp-form-error"{% endif %}>
+      <h2>{{ _('Запросить код') }}</h2>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label>{{ _('Канал') }}
+        <select name="channel">
+          <option value="email" {% if channel == "email" %}selected{% endif %}>{{ _('Email') }}</option>
+          <option value="sms" {% if channel == "sms" %}selected{% endif %}>{{ _('SMS') }}</option>
+        </select>
+      </label>
+      <label>{{ _('Email или телефон') }}
+        <input name="destination" value="{{ destination }}" required autocomplete="email">
+      </label>
+      <button type="submit">{{ _('Отправить код') }}</button>
+    </form>
+
+    <form method="post" action="/ui/otp/confirm" class="ui-form" data-submit-label="{{ _('Проверяем код...') }}"{% if error %} aria-describedby="otp-form-error"{% endif %}>
+      <h2>{{ _('Подтвердить код') }}</h2>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="channel" value="{{ channel }}">
+      <input type="hidden" name="destination" value="{{ destination }}">
+      <input type="hidden" name="attempt_id" value="{{ request.session.get('login_otp', '') }}">
+      <label>{{ _('Код') }}
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" required>
+      </label>
+      <button type="submit">{{ _('Подтвердить') }}</button>
+    </form>
+  </div>
+
+  <details class="ui-help">
+    <summary>{{ _('Почему код одноразовый') }}</summary>
+    <p>{{ _('Код действует ограниченное время и предназначен только для текущего подтверждения. Не передавайте его другим людям.') }}</p>
+  </details>
+  <nav class="auth-links" aria-label="{{ _('Навигация по входу') }}"><a href="/ui/login?next={{ next | urlencode }}">{{ _('Вернуться ко входу') }}</a></nav>
+</section>
+{% endblock %}

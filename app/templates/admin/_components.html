@@ -1,0 +1,86 @@
+
+
+
+{% macro page_header(title, lead='', help_title='', help_body='', actions=[], raw_title=false) -%}
+{% import "admin/_help.html" as ui with context %}
+{% set path = request.url.path if request is defined else '' %}
+{% set group = 'Сервисы' if path.startswith('/admin/clients') or path in ['/admin/mailings', '/admin/integration-guide'] else 'Люди' if path.startswith('/admin/users') else 'Вход' if path.startswith('/admin/mail') or path.startswith('/admin/providers') or path in ['/admin/auth-methods', '/admin/sms'] else 'Безопасность' if path in ['/admin/settings', '/admin/audit', '/admin/crypto', '/admin/documents', '/admin/account'] else 'Консоль' %}
+<header class="page-header">
+  <div class="page-header-kicker">{{ _(group) }}</div>
+  <div class="page-header-row">
+    <div>
+      <div class="console-heading-line">
+        <h1 class="page-heading">{{ title if raw_title else _(title) }}</h1>
+        {% if help_title or help_body %}
+          {% call ui.help(_('О разделе')) %}
+            {% if help_title %}<strong>{{ _(help_title) }}</strong>{% endif %}
+            {% if help_body %}<p>{{ _(help_body) }}</p>{% endif %}
+          {% endcall %}
+        {% endif %}
+      </div>
+      {% if caller is defined %}{{ caller() }}{% endif %}
+      {% if lead %}<p class="page-lead">{{ _(lead) }}</p>{% endif %}
+    </div>
+    {% if actions %}<div class="button-row">{% for action in actions %}{% if action.disabled %}{{ deferred_button(action.label, action.secondary) }}{% else %}<a class="button{% if action.secondary %} secondary{% endif %}" href="{{ action.href }}">{{ _(action.label) }}</a>{% endif %}{% endfor %}</div>{% endif %}
+  </div>
+</header>
+{%- endmacro %}
+
+{% macro section_title(title, help_title='', help_body='') -%}
+{% import "admin/_help.html" as ui with context %}
+<div class="section-heading-row">
+  <h2 class="section-heading">{{ _(title) }}</h2>
+  {% if help_title or help_body %}
+    {% call ui.help(_('Пояснение')) %}
+      {% if help_title %}<strong>{{ _(help_title) }}</strong>{% endif %}
+      {% if help_body %}<p>{{ _(help_body) }}</p>{% endif %}
+    {% endcall %}
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro status(status, label=None) -%}
+<span class="status-pill {{ copy.status_class(status) }}" role="status">{{ _(label or status) }}</span>
+{%- endmacro %}
+
+{% macro deferred_button(label, secondary=true) -%}
+<span class="console-planned-control"><button type="button" class="{% if secondary %}secondary{% endif %} console-deferred-button" disabled aria-disabled="true">{{ _(label) }}</button><small class="console-planned-label">{{ _('Планируется') }}</small></span>
+{%- endmacro %}
+
+{% macro switch(name, label, checked, description='', disabled=false) -%}
+<label class="console-setting-row">
+  <span><strong>{{ _(label) }}</strong>{% if description %}<small>{{ _(description) }}</small>{% endif %}</span>
+  <span class="console-switch-target"><input class="console-switch" type="checkbox" name="{{ name }}" role="switch" aria-checked="{{ 'true' if checked else 'false' }}"{% if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}></span>
+</label>
+{%- endmacro %}
+
+{% macro technical(summary='Технические подробности', expanded=false) -%}
+<details class="technical-details"{% if expanded %} open{% endif %}>
+  <summary>{{ _(summary) }}</summary>
+  <div class="technical-details-body">{{ caller() }}</div>
+</details>
+{%- endmacro %}
+
+{% macro tabs(items, active) -%}
+<nav class="tabs" aria-label="{{ _('Раздел страницы') }}" data-tabs-list>
+  {% for item in items %}
+    <a href="#{{ item.id }}"
+            class="tab-button {{ 'is-active' if item.id == active else '' }}"
+            id="{{ item.id }}-tab"
+            data-tab-target="{{ item.id }}"
+            aria-controls="{{ item.id }}"
+            {% if item.id == active %}aria-current="page"{% endif %}>{{ _(item.label) }}</a>
+  {% endfor %}
+</nav>
+{%- endmacro %}
+
+{% macro stepper(steps, active=1) -%}
+<ol class="ux-stepper" aria-label="{{ _('Шаги') }}">
+  {% for step in steps %}
+    <li class="{{ 'is-active' if loop.index == active else '' }} {{ 'is-done' if loop.index < active else '' }}">
+      <span class="step-number" aria-hidden="true">{{ loop.index }}</span>
+      <strong>{{ _(step) }}</strong>
+    </li>
+  {% endfor %}
+</ol>
+{%- endmacro %}

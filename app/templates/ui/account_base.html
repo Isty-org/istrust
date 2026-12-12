@@ -1,0 +1,35 @@
+
+
+{% extends "ui/base.html" %}
+{% from "ui/auth_icons.html" import auth_icon %}
+{% set account_title = user.display_name or user.username or user.email or user.phone or _('Аккаунт') %}
+{% set name_words = (user.display_name or '').split() %}
+{% set account_initials = (name_words[0][0] ~ name_words[-1][0]) | upper if name_words | length > 1 else account_title[:2] | upper %}
+{% block body_class %}ui-account-page{% endblock %}
+{% block shell_header %}
+<header class="account-header">
+  {% include "ui/operator-brand.html" %}
+  <div class="account-header-actions">
+    <nav class="account-locale" aria-label="{{ _('Язык') }}">
+      <a href="{{ locale_url(request, 'ru') }}" lang="ru"{% if current_locale(request) == 'ru' %} aria-current="true"{% endif %}>{{ _('RU') }}</a>
+      <a href="{{ locale_url(request, 'en') }}" lang="en"{% if current_locale(request) == 'en' %} aria-current="true"{% endif %}>{{ _('EN') }}</a>
+    </nav>
+    <a class="account-identity" href="/ui/profile" aria-label="{{ account_title }}"><span class="account-avatar" aria-hidden="true">{{ account_initials }}</span><span><strong>{{ account_title }}</strong>{% if user.email %}<small>{{ user.email }}</small>{% endif %}</span></a>
+    <a class="button secondary" href="/ui/logout">{{ _('Выйти') }}</a>
+  </div>
+</header>
+{% endblock %}
+{% block main_class %}account-shell{% endblock %}
+{% block content %}
+<nav class="account-nav" aria-label="{{ _('Разделы аккаунта') }}">
+  {% for href, label, active in [('/ui', 'Сервисы', request.url.path in ['/ui', '/ui/'] or request.url.path.startswith('/ui/services/')), ('/ui/profile', 'Профиль', request.url.path == '/ui/profile' or request.url.path.startswith('/ui/profile/')), ('/ui/security', 'Защита', request.url.path.startswith('/ui/security')), ('/ui/sessions', 'Сеансы', request.url.path == '/ui/sessions'), ('/ui/linked-identities', 'Внешние входы', request.url.path == '/ui/linked-identities')] %}
+  <a href="{{ href }}"{% if active %} aria-current="page"{% endif %}>{{ _(label) }}</a>
+  {% endfor %}
+  {% if is_admin(user) %}<a href="/admin">{{ _('Администрирование') }}</a>{% endif %}
+</nav>
+<div class="account-content">
+  {% if request.url.path.startswith('/ui/security/') %}<a class="account-back" href="/ui/security">{{ _('← Защита') }}</a>{% endif %}
+  {% block account_content %}{% endblock %}
+</div>
+{% endblock %}
+{% block shell_footer %}{% endblock %}

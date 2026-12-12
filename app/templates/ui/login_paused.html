@@ -1,0 +1,9 @@
+
+{% extends "ui/auth_base.html" %}
+{% block title %}{{ _('Небольшая пауза') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block content %}<section class="ui-panel auth-panel auth-state-panel">
+  <div class="auth-state-icon" aria-hidden="true">◷</div>
+  <header class="ui-page-header"><p class="ui-eyebrow">{{ _('Слишком много попыток') }}</p><h1>{{ _('Небольшая пауза') }}</h1><p>{{ _('Подождите перед следующей попыткой. Это ограничение защищает вход от перебора.') }}</p></header>
+  <p class="auth-pause-time" role="status" data-pause-seconds="{{ retry_seconds }}" data-pause-label="{{ _('Повторите через {time}', time='{time}') }}" data-ready-label="{{ _('Можно попробовать снова') }}">{{ _('Повторите через {seconds} с', seconds=retry_seconds) }}</p>
+  <a class="button" href="/ui/login">{{ _('Вернуться ко входу') }}</a>
+</section>{% endblock %}

@@ -1,0 +1,37 @@
+
+
+{% extends "ui/auth_base.html" %}
+{% set auth_intermediate = true %}
+{% block extra_head %}{% if method == 'passkey' %}<script src="/static/webauthn-codec.js?v=1" defer></script><script src="/static/ui-passkeys.js?v=5" defer></script>{% endif %}{% endblock %}
+{% block title %}{{ _('Подтверждение входа') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel auth-mfa-panel" aria-labelledby="mfa-title">
+  <div class="auth-mfa-icon" aria-hidden="true">{% if method in ('backup', 'passkey') %}{{ auth_icon(method) }}{% else %}<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 5h4M9 11h6M9 14h6M11 19h2"/></svg>{% endif %}</div>
+  <header class="ui-page-header">
+    {% if account_email %}<p class="auth-account-identity">{{ account_email }}</p>{% endif %}
+    <h1 id="mfa-title">{{ _('Введите резервный код') if method == 'backup' else _('Подтвердите вход на устройстве') if method == 'passkey' else _('Введите код из приложения') }}</h1>
+    <p id="mfa-hint">{{ _('Используйте один из кодов, сохранённых при настройке защиты аккаунта.') if method == 'backup' else _('Используйте отпечаток пальца, распознавание лица или ключ безопасности.') if method == 'passkey' else _('Откройте приложение-аутентификатор и введите шесть цифр для {provider_name}.') }}</p>
+  </header>
+  {% if error %}<p id="mfa-error" class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
+  {% if method == 'passkey' %}{% include "ui/passkey_form.html" %}{% else %}
+  <form method="post" action="/ui/login/mfa" class="ui-form" data-submit-label="{{ _('Проверяем код...') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="method" value="{{ method }}">
+    <div class="ui-field"><label for="mfa-code">{{ _('Резервный код') if method == 'backup' else _('Код из приложения') }}</label>
+      <input id="mfa-code" name="code" type="text" required autofocus autocomplete="one-time-code" spellcheck="false"
+        {% if method == 'totp' %}class="auth-code-input" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6"{% else %}class="auth-backup-input" autocapitalize="characters"{% endif %}
+        aria-describedby="mfa-hint{% if error %} mfa-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}></div>
+    <button type="submit">{{ _('Подтвердить вход') }}</button>
+  </form>
+  {% endif %}
+  {% if method == 'backup' %}<p class="auth-trust-note">{{ _('Каждый резервный код можно использовать один раз. После входа проверьте способы защиты аккаунта.') }}</p>{% endif %}
+  {% if (method != 'totp' and totp_available) or (method != 'passkey' and passkey_available) or (method != 'backup' and backup_available) %}
+  <nav class="auth-mfa-alternatives" aria-label="{{ _('Другой способ') }}">
+    {% if method != 'totp' and totp_available %}<a href="/ui/login/mfa">{{ _('Ввести код из приложения') }}</a>{% endif %}
+    {% if method != 'passkey' and passkey_available %}<a href="/ui/login/mfa?method=passkey">{{ _('Passkey на этом устройстве') }}</a>{% endif %}
+    {% if method != 'backup' and backup_available %}<a href="/ui/login/mfa?method=backup">{{ _('Использовать резервный код') }}</a>{% endif %}
+  </nav>
+  {% endif %}
+  <nav class="auth-links" aria-label="{{ _('Навигация по входу') }}"><a href="/ui/recovery?next={{ next | urlencode }}">{{ _('Нет доступа ни к одному способу') }}</a><a href="/ui/login?next={{ next | urlencode }}">{{ _('Вернуться ко входу') }}</a></nav>
+</section>
+{% endblock %}

@@ -1,0 +1,5 @@
+
+{% from "ui/auth_icons.html" import auth_icon %}
+{% macro auth_method(kind, href, label, id=none) -%}
+<a{% if id %} id="{{ id }}"{% endif %} class="button secondary" href="{{ href }}">{{ auth_icon(kind) }} {{ label }}</a>
+{%- endmacro %}

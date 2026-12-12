@@ -1,0 +1,83 @@
+
+
+
+{% extends "admin/base.html" %}
+{% import "admin/_components.html" as c with context %}
+{% block content %}
+{{ c.page_header('Документы', '', 'Что делает раздел',
+  '{provider_name} подставляет профиль оператора в шаблоны документов. Это не юридическое заключение, но хорошая основа для внутренней папки.',
+  [{'href':'/admin/documents/archive.zip','label':'Скачать ZIP'}]) }}
+<div class="console-setup-layout console-documents-layout">
+  <section class="card">
+    <fieldset disabled class="console-deferred console-document-preview"><legend>{{ _('Планируется') }}</legend>
+      <h2>{{ _('Профиль оператора') }}</h2>
+      {% for group, labels in [('Оператор', ['Полное наименование', 'Краткое наименование', 'ИНН', 'ОГРН']), ('Ответственные', ['За обработку ПДн', 'За информационную безопасность', 'Почта для запросов по ПДн']), ('Система', ['Название ИСПДн', 'Размещение базы данных', 'Уровень защищённости'])] %}
+      <section class="console-document-preview-group"><h3 class="console-mono">{{ _(group) }}</h3><div class="console-document-preview-fields">
+        {% for label in labels %}<label><span class="field-title">{{ _(label) }}</span>{% if label == 'Уровень защищённости' %}<select disabled><option>—</option></select>{% else %}<input disabled placeholder="—">{% endif %}</label>{% endfor %}
+      </div></section>{% endfor %}
+      <button type="button" disabled>{{ _('Сохранить') }}</button>
+    </fieldset>
+    <details class="technical-details" id="current-document-profile"{% if flash %} open{% endif %}><summary>{{ _('Действующий профиль документов') }}</summary>
+    <form id="profile" method="post" action="/admin/documents" class="console-document-form" data-submit-label="{{ _('Сохраняем…') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <h2>{{ _('Профиль оператора') }}</h2>
+      <p class="field-note">{{ _('Проверьте реквизиты оператора перед скачиванием.') }}</p>
+      <fieldset><legend>{{ _('Оператор') }}</legend><div class="form-grid"><label><span class="field-title">{{ _('Полное наименование оператора') }}</span><input name="operator_full_name" value="{{ profile.operator_full_name }}"></label>
+<label><span class="field-title">{{ _('Краткое наименование') }}</span><input name="operator_short_name" value="{{ profile.operator_short_name }}"></label>
+<label><span class="field-title">{{ _('ИНН') }}</span><input name="inn" value="{{ profile.inn }}"></label>
+<label><span class="field-title">{{ _('ОГРН') }}</span><input name="ogrn" value="{{ profile.ogrn }}"></label></div></fieldset>
+      <fieldset><legend>{{ _('Ответственные') }}</legend><div class="form-grid"><label><span class="field-title">{{ _('ФИО ответственного за ПДн') }}</span><input name="pd_responsible_name" value="{{ profile.pd_responsible_name }}"></label>
+<label><span class="field-title">{{ _('ФИО ответственного за ИБ') }}</span><input name="ib_responsible_name" value="{{ profile.ib_responsible_name }}"></label>
+<label><span class="field-title">{{ _('Email по ПДн') }}</span><input name="contact_email" value="{{ profile.contact_email }}"></label></div></fieldset>
+      <fieldset><legend>{{ _('Система') }}</legend><div class="form-grid"><label><span class="field-title">{{ _('Название системы') }}</span><input name="system_name" value="{{ profile.system_name }}"></label>
+<label><span class="field-title">{{ _('Размещение БД') }}</span><input name="database_location" value="{{ profile.database_location }}"></label>
+<label><span class="field-title">{{ _('Уровень защищённости') }}</span><input name="security_level" value="{{ profile.security_level }}"></label></div></fieldset>
+      {% call c.technical('Дополнительные реквизиты') %}<div class="form-grid"><label><span class="field-title">{{ _('Юридический адрес') }}</span><input name="legal_address" value="{{ profile.legal_address }}"></label>
+<label><span class="field-title">{{ _('Фактический адрес') }}</span><input name="actual_address" value="{{ profile.actual_address }}"></label>
+<label><span class="field-title">{{ _('Сайт') }}</span><input name="site_url" value="{{ profile.site_url }}"></label>
+<label><span class="field-title">{{ _('Телефон по ПДн') }}</span><input name="contact_phone" value="{{ profile.contact_phone }}"></label>
+<label><span class="field-title">{{ _('Город утверждения') }}</span><input name="approval_city" value="{{ profile.approval_city }}"></label>
+<label><span class="field-title">{{ _('Дата утверждения') }}</span><input name="approval_date" value="{{ profile.approval_date }}"></label>
+<label><span class="field-title">{{ _('Должность утверждающего') }}</span><input name="approval_position" value="{{ profile.approval_position }}"></label>
+<label><span class="field-title">{{ _('ФИО утверждающего') }}</span><input name="approval_name" value="{{ profile.approval_name }}"></label>
+<label><span class="field-title">{{ _('Должность ответственного за ПДн') }}</span><input name="pd_responsible_position" value="{{ profile.pd_responsible_position }}"></label>
+<label><span class="field-title">{{ _('Должность ответственного за ИБ') }}</span><input name="ib_responsible_position" value="{{ profile.ib_responsible_position }}"></label>
+<label><span class="field-title">{{ _('Название ИСПДн') }}</span><input name="ispdn_name" value="{{ profile.ispdn_name }}"></label>
+<label><span class="field-title">{{ _('Размещение приложения') }}</span><input name="hosting_location" value="{{ profile.hosting_location }}"></label>
+<label><span class="field-title">{{ _('Уведомление РКН') }}</span><input name="rkn_notice_ref" value="{{ profile.rkn_notice_ref }}"></label>
+<label><span class="field-title">{{ _('Ссылка на модель угроз') }}</span><input name="threat_model_ref" value="{{ profile.threat_model_ref }}"></label></div>{% endcall %}
+      {% call c.technical('Цели, категории и сроки') %}<div class="form-grid"><label><span class="field-title">{{ _('Цели обработки') }}</span><textarea name="purposes" rows="6">{{ profile.purposes | join('\n') }}</textarea></label>
+<label><span class="field-title">{{ _('Категории субъектов') }}</span><textarea name="subject_categories" rows="6">{{ profile.subject_categories | join('\n') }}</textarea></label>
+<label><span class="field-title">{{ _('Категории ПДн') }}</span><textarea name="personal_data_categories" rows="6">{{ profile.personal_data_categories | join('\n') }}</textarea></label>
+<label><span class="field-title">{{ _('Правовые основания') }}</span><textarea name="legal_bases" rows="6">{{ profile.legal_bases | join('\n') }}</textarea></label>
+<label><span class="field-title">{{ _('Действия обработки') }}</span><textarea name="processing_actions" rows="6">{{ profile.processing_actions | join('\n') }}</textarea></label>
+<label><span class="field-title">{{ _('Сроки хранения') }}</span><textarea name="retention_rules" rows="6">{{ profile.retention_rules | join('\n') }}</textarea></label>
+<label><span class="field-title">{{ _('Обработчики и подрядчики') }}</span><textarea name="processors" rows="6">{{ profile.processors | join('\n') }}</textarea></label>
+<label><span class="field-title">{{ _('Трансграничная передача') }}</span><textarea name="cross_border_transfers" rows="6">{{ profile.cross_border_transfers | join('\n') }}</textarea></label>
+<label><span class="field-title">{{ _('Меры защиты') }}</span><textarea name="security_measures" rows="6">{{ profile.security_measures | join('\n') }}</textarea></label></div>{% endcall %}
+      <label><span class="field-title">{{ _('TOTP администратора') }}</span><input name="mfa_code" autocomplete="one-time-code" inputmode="numeric"></label>
+      <button type="submit">{{ _('Сохранить профиль документов') }}</button>
+    </form>
+    </details>
+  </section>
+  <aside class="console-setup-aside">
+    <section id="ready" class="card console-document-list">
+      <h2>{{ _('Готовые документы') }}</h2>
+      <p class="field-note">{{ _('Скачайте ZIP или откройте отдельный Markdown-файл для проверки перед утверждением.') }}</p>
+      <ul>{% for document in documents %}<li><a href="/admin/documents/{{ document.slug }}.md">{{ _(document.title) }}<span class="console-table-sub">{{ document.filename }}</span></a></li>{% endfor %}</ul>
+    </section>
+    <details id="check" class="card console-section-disclosure">
+      <summary>{{ _('Проверка полноты') }}</summary>
+      <div class="guide-checklist">
+        <label class="inline"><input type="checkbox" disabled {% if profile.operator_full_name %}checked{% endif %}> {{ _('Указан оператор ПДн.') }}</label>
+        <label class="inline"><input type="checkbox" disabled {% if profile.contact_email %}checked{% endif %}> {{ _('Указан контакт по ПДн.') }}</label>
+        <label class="inline"><input type="checkbox" disabled {% if profile.system_name %}checked{% endif %}> {{ _('Указано название системы.') }}</label>
+        <label class="inline"><input type="checkbox" disabled {% if profile.purposes %}checked{% endif %}> {{ _('Заполнены цели обработки.') }}</label>
+        <label class="inline"><input type="checkbox" disabled {% if profile.security_measures %}checked{% endif %}> {{ _('Описаны меры защиты.') }}</label>
+      </div>
+      <p class="field-note">{{ _('Наличие значения не подтверждает правильность реквизитов.') }}</p>
+      <p class="field-note">{{ _('Перед утверждением проверьте документы с юристом и ответственным за ИБ.') }}</p>
+    </details>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+
+<form class="ui-form" data-passkey-login data-mfa="{{ 'true' if mfa_passkey else 'false' }}" data-unsupported="{{ _('Браузер не поддерживает passkeys.') }}" data-opening="{{ _('Открываем системное окно passkey...') }}" data-failed="{{ _('Passkey не подтверждён') }}" data-cancelled="{{ _('Подтверждение отменено. Попробуйте ещё раз или выберите другой способ.') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="context" value="{{ context }}">
+  {% if not mfa_passkey %}<div class="ui-field"><label for="passkey-identifier">{{ _('Email, телефон или логин') }}{% if allow_passwordless_passkey %} {{ _('(необязательно)') }}{% endif %}</label><input id="passkey-identifier" name="identifier" autocomplete="username webauthn" value="{{ identifier | default('') }}"{% if not allow_passwordless_passkey %} required{% endif %}></div>{% endif %}
+  <button type="submit" disabled>{{ _('Продолжить с passkey') }}</button>
+  <p role="status" aria-live="polite" class="ui-hint"></p>
+  <noscript><p class="ui-note">{{ _('Для passkey нужен JavaScript. Выберите другой доступный способ входа ниже.') }}</p></noscript>
+</form>

@@ -1,0 +1,27 @@
+
+
+{% extends "ui/account_base.html" %}
+{% block title %}{{ _('Сервисы') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block account_content %}
+<section class="ui-section">
+  <header class="ui-page-header"><p class="ui-eyebrow">{{ _('Сервисы {operator_name}') }}</p><h1>{{ _('Один аккаунт — все сервисы') }}</h1><p class="ui-muted">{{ _('Здесь видно, какие сервисы получили доступ к аккаунту и когда вы в них входили.') }}</p></header>
+  {% if services_notice %}<p role="status" class="ui-status ui-status--success">{{ _(services_notice) }}</p>{% endif %}
+  <div class="account-services">
+    {% for item in services %}{% set client = item.client %}
+    <article class="ui-panel account-service{% if not item.first_seen_at and not item.consent %} account-service-unopened{% endif %}" data-service="{{ client.id }}">
+      <header class="account-service-heading">{% if client.login_logo_dark %}<img src="{{ client.login_logo_dark }}" alt="{{ client.name }}" width="94" height="36">{% else %}<h2>{{ client.name }}</h2>{% endif %}<span class="account-tag">{{ _('Доступ отозван') if item.consent and item.consent.revoked_at else _('Подключён') if item.first_seen_at or item.consent else _('Ещё не открывали') }}</span></header>
+      {% if client.login_description %}<p class="account-mono">{{ client.login_description }}</p>{% endif %}
+      {% if client.display_domain %}<p class="ui-muted account-mono">{{ client.display_domain }}</p>{% endif %}
+      {% if item.last_login_at %}<p class="ui-muted account-service-time">{{ _('Последний вход') }}: <time datetime="{{ item.last_login_at.isoformat() }}">{{ item.last_login_at.strftime('%d.%m.%Y %H:%M') }} UTC</time></p>
+      {% elif item.granted_at %}<p class="ui-muted account-service-time">{{ _('Доступ выдан') }}: <time datetime="{{ item.granted_at.isoformat() }}">{{ item.granted_at.strftime('%d.%m.%Y %H:%M') }} UTC</time></p>
+      {% elif item.first_seen_at %}<p class="ui-muted account-service-time">{{ _('Первая связь с сервисом') }}: <time datetime="{{ item.first_seen_at.isoformat() }}">{{ item.first_seen_at.strftime('%d.%m.%Y') }}</time></p>{% endif %}
+      <div class="ui-actions">{% if item.url %}<a class="button" href="{{ item.url }}" rel="noreferrer">{{ _('Открыть') }} <span aria-hidden="true">↗</span></a>{% endif %}
+      {% if item.first_seen_at or item.consent %}<a class="button secondary" href="/ui/services/{{ client.id }}/access">{{ _('Доступ') }}</a>{% endif %}</div>
+      {% if not item.url %}<p class="ui-note">{{ _('Адрес сервиса пока не указан.') }}</p>{% endif %}
+    </article>
+    {% else %}<p class="ui-panel ui-note">{{ _('Здесь появятся сервисы, связанные с вашим аккаунтом.') }}</p>{% endfor %}
+  </div>
+  <div class="account-section-heading"><h2>{{ _('Защита аккаунта') }}</h2><a href="/ui/security">{{ _('Все настройки') }}</a></div>
+  <div class="account-summary-grid">{% for method in account_methods if method.icon in ['mail', 'passkey', 'backup'] %}<a class="ui-panel account-summary" href="{{ method.href }}">{{ auth_icon(method.icon) }}<strong>{{ _(method.name) }}</strong><span class="account-tag">{{ _('Настроено') if method.ready else _('Не настроено') }}</span></a>{% endfor %}</div>
+</section>
+{% endblock %}

@@ -1,0 +1,15 @@
+
+<footer class="ui-footer auth-footer">
+  <nav class="auth-footer-links" aria-label="{{ _('Помощь и документы') }}">
+    <a href="{{ auth_privacy_url | default('/ui/privacy') }}" data-auth-document="privacy" target="_blank" rel="noopener noreferrer">{{ _('Конфиденциальность') }}</a>
+    {% if support_link %}<a href="{{ support_link }}">{{ _('Поддержка') }}</a>{% endif %}
+  </nav>
+  {% if default_brand %}
+  <a class="istrust-credit" href="https://isty.ist/" target="_blank" rel="noopener noreferrer">
+    <img src="/static/isty-logo.svg" alt="Isty" width="48" height="28">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <path d="M3 13 13 3M4 3h9v9"/>
+    </svg>
+  </a>
+  {% endif %}
+</footer>

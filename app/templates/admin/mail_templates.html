@@ -1,0 +1,152 @@
+
+
+
+{% set title = _('Шаблоны писем') %}
+{% extends "admin/base.html" %}
+{% import "admin/_components.html" as c with context %}
+{% block head_extra %}<script src="/static/admin-mail-templates.js?v=7" defer></script>{% endblock %}
+{% block content %}
+<div class="console-settings-header">
+{{ c.page_header('Шаблоны писем', '', 'Безопасная подстановка',
+  'Разрешены только поля из списка события. Предпросмотр и тест используют неработающие значения; шаблон не создаёт коды или ссылки.') }}
+<form method="get" action="/admin/mail/templates" class="console-template-locale" aria-label="{{ _('Язык шаблона') }}">
+  <input type="hidden" name="event_key" value="{{ event_key }}">
+  {% for code in locales %}<button type="submit" name="locale" value="{{ code }}" aria-pressed="{{ 'true' if code == locale else 'false' }}">{{ code|upper }}</button>{% endfor %}
+</form>
+</div>
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+<div class="console-mail-layout">
+<nav class="card console-template-events" aria-label="{{ _('События') }}">
+  {% for key in event_keys %}<a href="/admin/mail/templates/{{ key }}/{{ locale }}"{% if key == event_key %} aria-current="page"{% endif %}>{{ event_labels_translated[key] }}{% if key == event_key %}<span class="status-pill {{ 'ok' if state.published else 'off' }}">{% if state.published %}v{{ state.published.version }}{% elif state.draft %}{{ _('Черновик') }}{% else %}{{ _('Встроенный текст') }}{% endif %}</span>{% endif %}</a>{% endfor %}
+</nav>
+<section class="card console-mail-editor" aria-labelledby="mail-template-editor-heading">
+  <div class="section-heading-row">
+    <div>
+      <h2 id="mail-template-editor-heading">{{ event_labels_translated[event_key] }} · {{ locale|upper }}</h2>
+      <p class="field-note">{{ _('Тема и текст') }} · {{ _('Версия') }} {{ state.slot_version }}</p>
+    </div>
+    <span class="status-pill {{ 'ok' if state.published else 'off' }}">
+      {{ _('Настраиваемый текст опубликован') if state.published else _('Будет использован встроенный текст') }}
+    </span>
+  </div>
+
+  <form method="post" action="/admin/mail/templates/{{ event_key }}/{{ locale }}/draft" data-submit-label="{{ _('Сохраняем…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="expected_version" value="{{ state.slot_version }}">
+    <label>
+      <span class="field-title">{{ _('Тема письма') }}</span>
+      <input name="subject" maxlength="200" value="{{ editor_subject }}" required aria-describedby="subject-hint">
+      <span class="field-note" id="subject-hint">{{ _('До 200 символов, без переносов строки.') }}</span>
+    </label>
+    <label>
+      <span class="field-title">{{ _('Текст письма') }}</span>
+      <textarea data-mail-template-body name="text_body" rows="8" maxlength="10000" required aria-describedby="body-hint">{{ editor_text }}</textarea>
+      <span class="field-note" id="body-hint">{{ _('Текст plain text, до 10 000 символов.') }}</span>
+    </label>
+    <div class="console-mail-variables" hidden><span>{{ _('Вставить:') }}</span>{% for variable in ['app_name'] + (['code'] if event_key == 'email_otp' else ['url'] if event_key in ['email_verify','password_reset','magic_link'] else ['action'] if event_key == 'mfa_factor_changed' else []) %}<button type="button" data-mail-insert="{{ '{' ~ variable ~ '}' }}" aria-label="{{ _('Вставить переменную {variable}').format(variable=variable) }}">{{ '{' ~ variable ~ '}' }}</button>{% endfor %}</div>
+    <div class="form-actions">
+      <button type="submit">{{ _('Сохранить черновик') }}</button>
+      <button type="submit" formaction="/admin/mail/templates/{{ event_key }}/{{ locale }}/preview">{{ _('Предпросмотр') }}</button>
+    </div>
+  </form>
+
+  <details>
+    <summary>{{ _('Разрешённые поля') }}</summary>
+    <ul>
+      {% if event_key in ['email_verify', 'password_reset', 'magic_link'] %}<li><code>{url}</code> — {{ _('обязательное поле') }}; {{ _('пример') }}: <code>https://invalid.example/preview</code></li>{% endif %}
+      {% if event_key == 'email_otp' %}<li><code>{code}</code> — {{ _('обязательное поле') }}; {{ _('пример') }}: <code>000000</code></li>{% endif %}
+      {% if event_key == 'mfa_factor_changed' %}<li><code>{action}</code> — {{ _('обязательное поле') }}</li>{% endif %}
+      {% if event_key == 'mfa_backup_code_used' %}<li>{{ _('Обязательных полей нет.') }}</li>{% endif %}
+      <li><code>{app_name}</code> — {{ _('необязательное поле') }}</li>
+    </ul>
+  </details>
+</section>
+<aside class="console-mail-preview" aria-labelledby="mail-template-preview-heading">
+  <h2 id="mail-template-preview-heading" class="console-mono">{{ _('Предпросмотр') }}</h2>
+  <p class="field-note">{{ _('Коды и ссылки здесь фиктивны и не работают.') }} {{ _('Рендеринг не создаёт токены и не обращается к SMTP.') }}</p>
+  <p class="flash" data-mail-preview-stale hidden role="status">{{ _('Текст изменён. Обновите предпросмотр.') }}</p>
+  {% if display_preview %}
+  <section class="card" aria-label="{{ _('Текст письма') }}">
+    <dl class="definition-list"><dt>{{ _('Тема письма') }}</dt><dd>{{ display_preview.subject }}</dd></dl>
+    {% if display_preview.html %}<iframe class="console-mail-html-preview" sandbox="" title="{{ _('Оформление письма {provider_name}') }}" srcdoc="{{ display_preview.html }}"></iframe>{% endif %}
+    <pre class="mail-template-preview">{{ display_preview.text }}</pre>
+  </section>
+  {% else %}<p class="cardless-note">{{ _('Исправьте текст и откройте предпросмотр.') }}</p>{% endif %}
+  {% if display_preview and display_preview.html %}
+  <p class="field-note">{{ _('По умолчанию — {provider_name}. Выбранное оформление сервиса имеет приоритет.') }}</p>
+  {% endif %}
+</aside>
+<section class="card console-mail-actions" aria-labelledby="mail-template-actions-heading">
+  <h2 id="mail-template-actions-heading">{{ _('Проверка и публикация') }}</h2>
+  <p class="field-note">{{ _('Проверка, публикация и откат требуют подтверждённый TOTP администратора.') }}</p>
+  <form method="post" action="/admin/mail/templates/{{ event_key }}/{{ locale }}/test" class="form-grid compact">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>
+      <span class="field-title">{{ _('Адрес для тестового письма') }}</span>
+      <input type="email" name="recipient" maxlength="320" autocomplete="email" required>
+    </label>
+    <label>
+      <span class="field-title">{{ _('TOTP-код администратора') }}</span>
+      <input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" required>
+    </label>
+    <div class="form-actions"><button type="submit">{{ _('Проверить письмом') }}</button></div>
+  </form>
+  <p class="field-note">{{ _('Письмо помечается TEST. Сервер подтверждает только принятие письма к отправке.') }}</p>
+
+  <form method="post" action="/admin/mail/templates/{{ event_key }}/{{ locale }}/publish" class="form-grid compact">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="expected_version" value="{{ state.slot_version }}">
+    <label>
+      <span class="field-title">{{ _('TOTP-код администратора') }}</span>
+      <input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" required>
+    </label>
+    <div class="form-actions"><button type="submit">{{ _('Опубликовать черновик') }}</button></div>
+  </form>
+
+  <form method="post" action="/admin/mail/templates/{{ event_key }}/{{ locale }}/rollback" class="form-grid compact">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="expected_version" value="{{ state.slot_version }}">
+    <label>
+      <span class="field-title">{{ _('Выбрать версию для отката') }}</span>
+      <select name="target_revision_id">
+        <option value="">{{ _('Встроенный текст') }}</option>
+        {% for revision in state.rollback_history %}
+          <option value="{{ revision.id }}">{{ _('Версия') }} {{ revision.version }} · {{ revision.created_at }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      <span class="field-title">{{ _('TOTP-код администратора') }}</span>
+      <input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" required>
+    </label>
+    <div class="form-actions"><button type="submit">{{ _('Откатить') }}</button></div>
+  </form>
+</section>
+<section class="card console-mail-history" aria-labelledby="mail-template-history-heading">
+  <h2 id="mail-template-history-heading">{{ _('История версий') }}</h2>
+  {% if state.history %}
+    <div class="table-scroller" role="region" tabindex="0" aria-label="{{ _('История версий шаблона') }}">
+      <table>
+        <thead><tr><th>{{ _('Версия') }}</th><th>{{ _('Состояние') }}</th><th>{{ _('Изменён') }}</th><th>{{ _('Автор') }}</th></tr></thead>
+        <tbody>
+          {% for revision in state.history %}
+            <tr>
+              <td><code>{{ revision.version }}</code></td>
+              <td>
+                {% if state.draft and state.draft.id == revision.id %}{{ _('Черновик') }}
+                {% elif state.published and state.published.id == revision.id %}{{ _('Опубликованный вариант') }}
+                {% else %}{{ _('Историческая версия') }}{% endif %}
+              </td>
+              <td>{{ revision.created_at }}</td>
+              <td><code>{{ revision.author_user_id or '—' }}</code></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="field-note">{{ _('Нет пользовательских версий.') }}</p>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

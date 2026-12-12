@@ -1,0 +1,128 @@
+
+
+
+{% extends "admin/base.html" %}
+{% from "ui/auth_icons.html" import auth_icon %}
+{% block head_extra %}<script src="/static/admin-client.js?v=1" defer></script>{% endblock %}
+{% block content %}
+{% import "admin/_components.html" as c with context %}
+{% set edit_pkce = edit_values['require_pkce'] if 'require_pkce' in edit_values else client.require_pkce %}
+<p class="console-breadcrumb"><a href="/admin/clients">← {{ _('Сервисы') }}</a></p>
+{% set client_actions = [{'href':'/ui/login','label':_('Открыть вход')}] %}
+{% if operator_console %}{% set client_actions = client_actions + [{'href':'/admin/clients/' ~ client.id ~ '/mailings','label':_('Рассылки')}] %}{% endif %}
+{% call admin_page_header(client.name, help_title=_('Что произойдёт'), help_body=_('Изменение настроек или отключение отзывает коды входа и refresh-токены этого сервиса. Уже выданный access token может действовать до окончания своего срока.'), actions=client_actions, raw_title=true) %}
+<div class="console-client-meta"><span class="status-pill {{ 'ok' if client.is_active else 'off' }}">{{ _('активно') if client.is_active else _('выключено') }}</span><code>{{ client.client_id }}</code><span>{{ _('Создан') }} {{ client.created_at.strftime('%d.%m.%Y') if client.created_at else _('нет') }}</span></div>
+{% endcall %}
+{% if error %}<div class="error" role="alert">{{ _(error) }}</div>{% endif %}
+
+<nav class="console-client-sections" aria-label="{{ _('Разделы сервиса') }}">
+  <a href="#client-settings" aria-current="page">{{ _('Настройки') }}</a>{% if operator_console %}<a href="/admin/clients/{{ client.id }}/mail-profile">{{ _('Почта') }}</a>{% endif %}
+  {% if admin.is_superuser %}<a href="/admin/audit?action=admin.client" title="{{ _('Журнал изменений всех сервисов') }}">{{ _('Журнал') }}</a>{% endif %}
+</nav>
+
+<div class="console-client-layout">
+<div class="console-client-main">
+<form method="post" action="/admin/clients/{{ client.id }}/update" class="console-client-form" id="client-settings" data-client-settings data-submit-label="{{ _('Сохраняем…') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="login_branding" value="1">
+  <section class="card">
+    <h2>{{ _('Как сервис выглядит на входе') }}</h2>
+    <p class="field-note">{{ _('Эти данные видит человек на') }} <code>{{ login_hostname }}</code> {{ _('перед входом.') }}</p>
+    <div class="form-grid compact">
+      <label><span class="field-title">{{ _('Название') }}</span><input name="name" maxlength="160" required value="{{ edit_values['name'] if 'name' in edit_values else client.name }}"></label>
+      <label><span class="field-title">{{ _('Домен сервиса') }}</span><input name="display_domain" maxlength="253" value="{{ edit_values.get('display_domain', client.display_domain or '') }}" aria-describedby="login-domain-note"></label>
+    </div>
+    <p id="login-domain-note" class="field-note">{{ _('Только домен, совпадающий с хостом одного из адресов возврата.') }}</p>
+    <label><span class="field-title">{{ _('Короткое описание сервиса') }}</span><input name="login_description" maxlength="240" value="{{ edit_values.get('login_description', client.login_description or '') }}"></label>
+    <div class="form-grid compact console-logo-fields">
+      <label><span class="field-title">{{ _('Логотип на тёмном фоне — путь в /static/') }}</span><input name="login_logo_dark" maxlength="255" value="{{ edit_values.get('login_logo_dark', client.login_logo_dark or '') }}"></label>
+      <label><span class="field-title">{{ _('Логотип на светлом фоне — путь в /static/') }}</span><input name="login_logo_light" maxlength="255" value="{{ edit_values.get('login_logo_light', client.login_logo_light or '') }}"></label>
+    </div>
+    {% if admin.is_superuser %}
+    {% if operator_console %}{% include "operator_private/console/client_affiliation.html" %}{% else %}
+    <input type="hidden" name="operator_affiliation" value="1">
+    <label class="inline"><input class="console-switch" role="switch" type="checkbox" name="is_operator_service" {% if edit_values.get('is_operator_service', client.is_operator_service) %}checked{% endif %}><span>{{ _('Сервис принадлежит {operator_name}') }}</span></label>
+    {% endif %}
+    <label class="inline"><input class="console-switch" role="switch" type="checkbox" name="show_on_login" {% if edit_values.get('show_on_login', client.show_on_login) %}checked{% endif %}><span>{{ _('Показывать на экране входа') }}</span></label>
+    <label><span class="field-title">{{ _('Порядок показа') }}</span><input type="number" name="login_order" min="-2147483648" max="2147483647" value="{{ edit_values.get('login_order', client.login_order) }}"></label>
+    {% elif operator_console %}<p class="field-note">{{ _('Публикацию, порядок и принадлежность {operator_name} меняет только суперадминистратор.') }}</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>{{ _('Вход и права') }}</h2>
+    <fieldset disabled class="console-deferred"><legend>{{ _('Планируется') }}</legend>{{ c.switch('', 'Спрашивать согласие при первом входе', true, 'Человек увидит, какие данные получит сервис.', disabled=true) }}</fieldset>
+    <p class="field-note">{{ _('Публичный сервис') if client.client_type == 'public' else _('Серверный сервис') }} · {{ _('тип и client_id не меняются после создания. Для смены типа создайте отдельный сервис.') }}</p>
+    <label><span class="field-title">{{ _('Адреса возврата — по одному на строку') }}</span><textarea name="redirect_uris" rows="3">{{ edit_values['redirect_uris'] if 'redirect_uris' in edit_values else client.redirect_uris | join('\n') }}</textarea></label>
+    <label><span class="field-title">{{ _('Разрешённые источники — без пути') }}</span><textarea name="allowed_origins" rows="3">{{ edit_values['allowed_origins'] if 'allowed_origins' in edit_values else client.allowed_origins | join('\n') }}</textarea></label>
+    <div class="form-grid compact">
+      <label><span class="field-title">{{ _('Права доступа') }}</span><input name="scopes" value="{{ edit_values['scopes'] if 'scopes' in edit_values else client.scopes | join(' ') }}" required {% if not admin.is_superuser %}readonly{% endif %}></label>
+      <label><span class="field-title">{{ _('Способы получения токенов') }}</span><input name="grant_types" value="{{ edit_values['grant_types'] if 'grant_types' in edit_values else client.grant_types | join(' ') }}" required {% if not admin.is_superuser %}readonly{% endif %}></label>
+    </div>
+    {% if admin.is_superuser %}<label class="inline"><input class="console-switch" role="switch" type="checkbox" name="require_pkce" {% if edit_pkce %}checked{% endif %}><span class="field-title">{{ _('Требовать PKCE S256') }}</span></label>
+    {% elif client.require_pkce %}<input type="hidden" name="require_pkce" value="on">{% endif %}
+    {% if not admin.is_superuser %}<p class="field-note">{{ _('Права, способы получения токенов и PKCE изменяет только суперадминистратор.') }}</p>{% endif %}
+    <p class="field-note">{{ _('Публичному сервису PKCE обязателен. Для серверного его можно оставить включённым.') }}</p>
+  </section>
+
+  <section class="card">
+    <h2>{{ _('Подтверждение изменений') }}</h2><p class="field-note">{{ _('После сохранения старые коды и refresh-токены будут отозваны. Проверьте адреса возврата в самом сервисе.') }}</p>
+    <div class="form-grid compact">
+      <label><span class="field-title">{{ _('Текущий пароль администратора') }}</span><input type="password" name="current_password" autocomplete="current-password"></label>
+      <label><span class="field-title">{{ _('Или подтверждённый MFA-код') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+    </div>
+  </section>
+  <footer class="console-client-save" data-client-save-bar>
+    <p role="status" data-client-change-note data-changed="{{ _('Есть несохранённые изменения') }}" data-saved="{{ _('Изменения применятся после подтверждения.') }}">{{ _('Изменения применятся после подтверждения.') }}</p>
+    <div class="button-row"><a class="button secondary" href="/admin/clients/{{ client.id }}">{{ _('Отменить') }}</a><button type="submit" aria-label="{{ _('Сохранить настройки') }}">{{ _('Сохранить') }}</button></div>
+  </footer>
+</form>
+</div>
+
+<aside class="console-service-preview" aria-label="{{ _('Предпросмотр на экране входа') }}">
+  <h2 class="console-mono">{{ _('Предпросмотр на экране входа') }}</h2>
+  <p class="field-note">{{ _('Показаны сохранённые настройки сервиса.') }}</p>
+  <div class="console-service-stage">
+    <div class="console-satellite">
+      {% if service_brand.login_logo_dark %}<img src="{{ service_brand.login_logo_dark }}" alt="{{ service_brand.name }}" width="100" height="32">{% else %}<strong>{{ service_brand.name }}</strong>{% endif %}
+      {% if service_brand.display_domain %}<span class="console-mono">{{ service_brand.display_domain }}</span>{% endif %}
+      {% if service_brand.login_description %}<p class="console-mono">{{ service_brand.login_description }}</p>{% endif %}
+    </div>
+    {% with login_service=service_brand %}{% include "ui/service_chip.html" %}{% endwith %}
+    {% if service_brand.display_domain %}<span class="console-preview-domain">{{ auth_icon('check') }} {{ _('Домен совпадает с адресом возврата') }}</span>{% endif %}
+  </div>
+  <section class="card console-client-identifier"><h2 class="console-mono">client_id</h2><code data-client-id>{{ client.client_id }}</code><button type="button" class="secondary" data-copy-client data-success="{{ _('Скопировано') }}" data-failure="{{ _('Не удалось скопировать. Выделите client_id и скопируйте его вручную.') }}" hidden>{{ _('Скопировать') }}</button><p class="field-note" role="status" data-client-copy-result></p></section>
+</aside>
+</div>
+
+{% if operator_console and admin.is_superuser %}{% include "operator_private/console/client_grant.html" %}{% endif %}
+
+<details class="technical-details action-disclosure">
+  <summary>{{ _('Отключить') if client.is_active else _('Включить') }} {{ _('сервис') }}</summary>
+  <div class="technical-details-body">
+    <p class="page-lead">{% if client.is_active %}{{ _('Новые входы и обмены токенов прекратятся; коды и refresh-токены будут отозваны. Уже выданный JWT может действовать до окончания срока.') }}{% else %}{{ _('После включения новые входы снова станут доступны. Ранее отозванные коды и refresh-токены не восстановятся.') }}{% endif %}</p>
+    <form method="post" action="/admin/clients/{{ client.id }}/toggle" class="form-grid" data-submit-label="{{ _('Меняем состояние…') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="is_active" value="{{ 'false' if client.is_active else 'true' }}">
+      <label class="inline"><input type="checkbox" name="confirm_action" value="yes" required> <span>{{ _('Подтверждаю изменение состояния этого сервиса') }}</span></label>
+      <label><span class="field-title">{{ _('Текущий пароль') }}</span><input type="password" name="current_password" autocomplete="current-password"></label>
+      <label><span class="field-title">{{ _('Или MFA-код') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+      <button type="submit" class="{{ 'danger' if client.is_active else 'secondary' }}">{{ _('Отключить сервис') if client.is_active else _('Включить сервис') }}</button>
+    </form>
+  </div>
+</details>
+
+<details class="technical-details danger-disclosure">
+  <summary>{{ _('Удалить сервис') }}</summary>
+  <div class="technical-details-body">
+    <p class="page-lead">{{ _('Необратимое действие: сначала отключите сервис. Его настройки, коды входа и refresh-токены будут удалены. Учётные записи пользователей и история аудита сохранятся.') }}</p>
+    {% if client.is_active %}<p>{{ _('Сначала отключите сервис выше.') }}</p>{% endif %}
+    <form method="post" action="/admin/clients/{{ client.id }}/delete" class="form-grid" data-submit-label="{{ _('Удаляем…') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label><span class="field-title">{{ _('Введите client_id точно:') }} <code>{{ client.client_id }}</code></span><input name="confirm_client_id" autocomplete="off" required></label>
+      <label><span class="field-title">{{ _('Текущий пароль') }}</span><input type="password" name="current_password" autocomplete="current-password"></label>
+      <label><span class="field-title">{{ _('Или MFA-код') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+      <button type="submit" class="danger" {% if client.is_active %}disabled{% endif %}>{{ _('Удалить сервис навсегда') }}</button>
+    </form>
+  </div>
+</details>
+{% endblock %}

@@ -1,0 +1,37 @@
+
+{% extends "ui/account_base.html" %}
+{% block title %}{{ _('Сеансы') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block account_content %}
+<section class="ui-section">
+  <header class="ui-page-header"><p class="ui-eyebrow">{{ _('Аккаунт') }}</p><h1>{{ _('Сеансы') }}</h1><p class="ui-muted">{{ _('Где вы сейчас вошли и в какие сервисы. Видите незнакомое устройство — завершите сеанс и смените пароль.') }}</p></header>
+  {% if sessions_notice %}<p role="status" class="ui-status ui-status--success">{{ _('Завершено сеансов: {count}').format(count=sessions_notice.count) }}</p>{% endif %}
+  {% if history %}<div class="account-section-heading"><h2>{{ _('История сеансов') }}</h2><a href="/ui/sessions">{{ _('Активные сеансы') }}</a></div>{% endif %}
+  <section class="ui-panel device-list" aria-label="{{ _('Устройства') }}">
+    {% for item in devices %}{% set root = item.root %}
+    <article class="device-row" data-session="{{ root.id }}">
+      <span class="device-icon{% if item.current %} device-icon-current{% endif %}" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{% if item.mobile %}<rect x="6" y="2" width="12" height="20" rx="3"></rect><path d="M11 18h2"></path>{% else %}<rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M2 20h20"></path>{% endif %}</svg></span>
+      <div class="device-info">
+        <div class="device-heading"><h2>{{ item.label or _('Устройство не указано') }}</h2>{% if item.current %}<span class="device-current">{{ _('это устройство') }}</span>{% endif %}</div>
+        <details class="device-details"><summary aria-label="{{ _('Сведения о сеансе') }}"><span class="device-meta">{% if item.address %}{{ item.address }} · {% endif %}{% if item.current %}{{ _('активен сейчас') }}{% else %}{{ _('Активность') }}: <time>{{ root.last_seen_at.strftime('%d.%m.%Y %H:%M') }} UTC</time>{% endif %}</span></summary><dl>
+          <div><dt>{{ _('Первый известный вход') if root.kind == 'legacy' else _('Создан') }}</dt><dd>{{ root.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</dd></div>
+          {% if root.last_login_at %}<div><dt>{{ _('Последний вход') }}</dt><dd>{{ root.last_login_at.strftime('%d.%m.%Y %H:%M') }} UTC</dd></div>{% endif %}
+          {% for service in item.clients if service.last_login_at %}<div><dt>{{ service.client.name }} · {{ _('Последний вход') }}</dt><dd>{{ service.last_login_at.strftime('%d.%m.%Y %H:%M') }} UTC</dd></div>{% endfor %}
+          {% if history %}<div><dt>{{ _('Состояние') }}</dt><dd>{{ _('отозван') if root.revoked_at else _('истёк') }}</dd></div>{% endif %}
+        </dl></details>
+        {% if item.clients %}<div class="device-chips">{% for service in item.clients %}{% set client = service.client %}<span class="device-chip">{% if client.login_logo_dark %}<img src="{{ client.login_logo_dark }}" alt="{{ client.name }}" width="48" height="18">{% else %}{{ client.name }}{% endif %}</span>{% endfor %}</div>{% endif %}
+      </div>
+      {% if not item.current and not history %}<form action="/ui/sessions/{{ root.id }}/revoke" method="post" class="device-end-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="button secondary" aria-label="{{ _('Завершить сеанс: {device}').format(device=item.label or _('Устройство не указано')) }}">{{ _('Завершить') }}</button></form>{% endif %}
+    </article>
+    {% else %}<p class="ui-note device-empty">{{ _('Сохранённых сеансов нет.') }}</p>{% endfor %}
+  </section>
+  {% if page > 1 or has_next %}<nav class="ui-actions" aria-label="{{ _('Страницы сеансов') }}">{% if page > 1 %}<a class="button secondary" href="/ui/sessions?page={{ page - 1 }}&amp;history={{ 'true' if history else 'false' }}">{{ _('Предыдущая') }}</a>{% endif %}{% if has_next %}<a class="button secondary" href="/ui/sessions?page={{ page + 1 }}&amp;history={{ 'true' if history else 'false' }}">{{ _('Следующая') }}</a>{% endif %}</nav>{% endif %}
+  {% if not history %}
+  <section class="ui-panel device-bulk">
+    <div><h2>{{ _('Выйти везде, кроме этого устройства') }}</h2><p class="ui-muted">{{ _('Сервисы на других устройствах попросят войти заново.') }}</p></div>
+    <form action="/ui/sessions/revoke-others" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="button danger"{% if not others_count %} disabled{% endif %}>{{ _(end_sessions_label).format(count=others_count) }}</button></form>
+  </section>
+  <p class="ui-note device-revoke-note">{{ _('В отдельных сервисах уже выданный доступ действует до окончания своего срока.') }}</p>
+  <a class="device-history-link" href="/ui/sessions?history=true">{{ _('История сеансов') }}</a>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,48 @@
+
+{% import "admin/_components.html" as c with context %}
+{% from "ui/auth_icons.html" import auth_icon %}
+<form method="post" action="/admin/auth-methods" class="console-method-catalog" data-submit-label="{{ _('Сохраняем…') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+{% if return_to %}<input type="hidden" name="return_to" value="{{ return_to }}">{% if preview_client %}<input type="hidden" name="return_client" value="{{ preview_client.id }}">{% endif %}{% endif %}
+{% for group in method_groups %}
+{% if compact_choices and group.key in ['external', 'integrations', 'other'] %}<details class="technical-details"><summary>{{ _(group.title) }}</summary><div class="technical-details-body">{% endif %}
+<section class="card method-group" id="method-group-{{ group.key }}" aria-labelledby="method-group-{{ group.key }}-title">
+  <header class="method-group-header">
+    <h3 id="method-group-{{ group.key }}-title">{{ _(group.title) }}</h3>
+    <p>{{ _(group.description) }}</p>
+  </header>
+  <div class="method-list">
+    {% for card in group.cards %}
+    <article class="method-row" id="method-{{ card.method.key }}">
+      <label class="console-method-toggle"><span class="sr-only">{{ _('Включить способ:') }} {{ _(card.method.label) }}</span><input class="console-switch" type="checkbox" role="switch" name="enabled_auth_methods" value="{{ card.method.key }}"{% if card.enabled %} checked{% endif %}></label>
+      <details class="technical-details method-row-details">
+        <summary>
+          <span class="method-row-copy">
+            <span class="console-method-symbol">{{ auth_icon('mail' if card.method.key in ['email_otp', 'magic_link'] else 'totp' if card.method.key in ['totp', 'sms_otp'] else 'passkey' if card.method.key == 'webauthn_passkeys_adapter' else 'password' if card.method.key == 'password' else 'lock') }}</span>
+            <strong>{{ _(card.method.label) }}</strong>
+            {% if not compact_choices %}<span class="method-technical-name">{{ card.method.technical_name }}</span>{% endif %}
+            <span class="method-row-description">{{ _(card.method.short_description) }}</span>
+          </span>
+          {{ c.status(card.status, _(card.status)) }}
+          <span class="method-details-label">{{ _('Требования и риски') }}</span>
+        </summary>
+        <div class="technical-details-body">
+            {% if compact_choices %}<p><code>{{ card.method.technical_name }}</code></p>{% endif %}
+          <dl class="method-facts">
+            <div><dt>{{ _('Обязательно') }}</dt><dd>{{ _(card.method.required_setup) }}</dd></div>
+            <div><dt>{{ _('Во внешнем сервисе') }}</dt><dd>{{ _(card.method.external_steps) }}</dd></div>
+            <div><dt>{{ _('Увидит пользователь') }}</dt><dd>{{ _(card.method.user_visible_result) }}</dd></div>
+          </dl>
+          <p class="method-risk"><strong>{{ _('Почему важно') }}:</strong> {{ _(card.method.risk_note) }}</p>
+            {% if compact_choices %}<a class="button secondary" href="{{ card.method.setup_url }}">{{ _('Настроить') }}</a>{% endif %}
+        </div>
+      </details>
+      {% if not compact_choices %}<a class="button secondary" href="{{ card.method.setup_url }}">{{ _('Настроить') }}</a>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% if compact_choices and group.key in ['external', 'integrations', 'other'] %}</div></details>{% endif %}
+{% endfor %}
+<section class="card console-method-save"><p>{{ _('Статусы показывают сохранённые настройки. Новый выбор вступит в силу после подтверждения и сохранения формы.') }}</p><label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button type="submit">{{ _('Сохранить способы входа') }}</button></section>
+</form>

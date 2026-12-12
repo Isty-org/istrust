@@ -1,0 +1,10 @@
+
+<article class="ui-panel secret-panel account-secret-sheet">
+  <div class="account-section-heading"><h2>{{ _('Сохраните коды сейчас') }}</h2><span class="account-tag">{{ issued_codes | length }} {{ _('из') }} {{ issued_codes | length }}</span></div>
+  <p>{{ _('Мы показываем их один раз. Каждый код срабатывает один раз.') }}</p>
+  <ol id="backup-codes" class="account-code-grid">{% for code in issued_codes %}<li><span aria-hidden="true">{{ '%02d' | format(loop.index) }}</span><code>{{ code }}</code></li>{% endfor %}</ol>
+  <div class="button-row"><button type="button" class="secondary" id="download-backup-codes" data-filename="{{ download_prefix }}-backup-codes.txt" hidden>{{ _('Скачать .txt') }}</button><button type="button" class="secondary" id="copy-backup-codes" hidden>{{ _('Скопировать') }}</button><button type="button" class="secondary" id="print-backup-codes" hidden>{{ _('Распечатать') }}</button></div>
+  <p id="backup-copy-status" role="status" data-success="{{ _('Коды скопированы.') }}" data-failure="{{ _('Выделите и скопируйте коды вручную.') }}"></p>
+  <form method="get" action="/ui/security" class="account-saved-codes"><label class="inline"><input type="checkbox" required> {{ _('Коды сохранены в надёжном месте') }}</label><button type="submit">{{ _('Готово') }}</button></form>
+</article>
+<script src="/static/ui-backup-codes.js?v=3" defer></script>

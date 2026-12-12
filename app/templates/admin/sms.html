@@ -1,0 +1,105 @@
+
+
+
+{% extends "admin/base.html" %}
+{% import "admin/_components.html" as c with context %}
+{% block content %}
+{{ c.page_header('SMS', 'Подключите поставщика SMS, проверьте отправку и только потом показывайте код по SMS пользователям.',
+  'Назначение', 'Здесь подключается промышленный канал SMS OTP. Коды не пишутся в журналы, а события доставки хранят только hash и маску номера.') }}
+<div class="console-setup-layout">
+  <section id="sms-new" class="card">
+    <h2>{{ _('Новый SMS-провайдер') }}</h2>
+    <form method="post" action="/admin/sms/providers" data-submit-label="{{ _('Создаём…') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-grid">
+        <label><span class="field-title">{{ _('Название') }}</span><input name="name" required></label>
+        <label><span class="field-title">{{ _('Имя отправителя') }}</span><input name="sender_id"></label>
+      </div>
+      <label><span class="field-title">{{ _('URL отправки') }}</span><input name="api_base_url" type="url" required placeholder="https://"></label>
+      <label><span class="field-title">{{ _('Разрешённые домены SMS-поставщика') }}</span><textarea name="allowed_endpoint_hosts" rows="2"></textarea></label>
+      <label><span class="field-title">{{ _('Ссылка на секрет') }}</span><input name="secret_ref" autocomplete="off" placeholder="env:SMS_PROVIDER_SECRET"></label>
+      <div class="form-grid">
+        <label><span class="field-title">{{ _('Дневной бюджет, коп.') }}</span><input name="daily_budget_limit" type="number" min="0"></label>
+        <label><span class="field-title">{{ _('Лимит цены SMS, коп.') }}</span><input name="per_message_cost_limit" type="number" min="0"></label>
+        <label><span class="field-title">{{ _('Регионы') }}</span><input name="allowed_regions" value="RU"></label>
+      </div>
+      {% call c.technical('Технический режим') %}
+        <div class="form-grid">
+          <label><span class="field-title">{{ _('Как отправлять запрос') }}</span><select name="adapter_type"><option value="json_post">JSON POST</option><option value="form_post">Form POST</option></select></label>
+          <label><span class="field-title">{{ _('Авторизация') }}</span><select name="auth_method">{% for method in ['bearer','api_key_header','basic','form_field','none'] %}<option value="{{ method }}">{{ method }}</option>{% endfor %}</select></label>
+          <label><span class="field-title">{{ _('Секрет') }}</span><input name="secret" type="password" autocomplete="new-password"></label>
+          <label><span class="field-title">{{ _('Шаблон у поставщика') }}</span><input name="template_id"></label>
+          <label><span class="field-title">{{ _('Приоритет') }}</span><input name="priority" type="number" value="100"></label>
+          <label><span class="field-title">{{ _('Контур') }}</span><select name="environment">{% for environment in ['test','production','development'] %}<option value="{{ environment }}">{{ environment }}</option>{% endfor %}</select></label>
+          <label><span class="field-title">{{ _('Сколько ждать ответа, сек') }}</span><input name="timeout_seconds" type="number" min="1" max="60" value="10"></label>
+        </div>
+        <label><span class="field-title">{{ _('Техническая схема запроса') }}</span><textarea name="config_json" rows="8">{
+  "request_fields": {"number": "sender_id", "destination": "phone_digits", "text": "text"},
+  "message_id_field": "message_id",
+  "cost_field": "cost"
+}</textarea></label>
+      {% endcall %}
+      {{ c.switch('enabled', 'Включить', false) }}
+      {{ c.switch('published', 'Публиковать для SMS OTP', false) }}
+      <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+      {% import "admin/_components.html" as c with context %}
+      {{ c.deferred_button('Сохранить и отправить тест', false) }}
+      <button type="submit" class="secondary">{{ _('Создать SMS-провайдера') }}</button>
+    </form>
+  </section>
+  <aside class="console-setup-aside">
+    <section id="sms-path" class="card">
+      <h2>{{ _('Путь подключения') }}</h2>
+      <ol class="mini-steps">
+        <li><div>{{ _('Договор и имя отправителя у провайдера') }}</div></li>
+        <li><div>{{ _('Ключ API в переменной окружения сервера') }}</div></li>
+        <li><div>{{ _('Тестовая SMS на ваш номер') }}</div></li>
+        <li><div>{{ _('Публикация: способ появится на экране входа') }}</div></li>
+      </ol>
+      <p class="field-note">{{ _('Публикуйте только production-провайдера после тестовой отправки и проверки договора обработки ПДн с поставщиком.') }}</p>
+    </section>
+    <section class="card console-empty-note"><h2>{{ _('События доставки') }}</h2>
+      <p>{{ _('Появятся после первой отправки: время, маска номера, статус.') if not events else _('События доставки SMS') }}</p>
+      <a href="#sms-events">{{ _('События доставки') }} · {{ events | length }}</a>
+    </section>
+  </aside>
+</div>
+<details id="sms-providers" class="card console-section-disclosure"{% if providers %} open{% endif %}>
+  <summary>{{ _('SMS-провайдеры') }} · {{ providers | length }}</summary>
+  <div class="table-scroller" role="region" tabindex="0" aria-label="{{ _('SMS-провайдеры') }}">
+    <table><thead><tr><th scope="col">{{ _('Провайдер') }}</th><th scope="col">Endpoint</th><th scope="col">{{ _('Политика') }}</th><th scope="col">{{ _('Последняя проверка') }}</th><th scope="col">{{ _('Действия') }}</th></tr></thead><tbody>
+    {% for p in providers %}<tr>
+      <td><b>{{ p.name }}</b><code class="console-table-sub">{{ p.adapter_type }}</code><span class="status-pill {{ 'ok' if p.enabled else 'off' }}">{{ _('включён') if p.enabled else _('выключен') }}</span> <span class="status-pill {{ 'ok' if p.published else 'off' }}">{{ _('опубликован') if p.published else _('не опубликован') }}</span></td>
+      <td><code>{{ p.api_base_url }}</code><span class="console-table-sub">{{ p.environment }} · {{ _('Приоритет') }} {{ p.priority }}</span></td>
+      <td>{{ _('Имя отправителя') }}: <code>{{ p.sender_id or _('нет') }}</code><br>{{ _('Регионы') }}: <code>{{ p.allowed_regions | join(', ') }}</code><br>{{ _('Авторизация') }}: <code>{{ p.auth_method }}</code></td>
+      <td>{% if p.last_success_at %}{{ _('успех:') }} {{ p.last_success_at }}{% else %}<span class="muted">{{ _('нет успешной отправки') }}</span>{% endif %}</td>
+      <td><details class="console-action-details"><summary>{{ _('Управление') }}</summary>
+        <form method="post" action="/admin/sms/providers/{{ p.id }}/test" data-submit-label="{{ _('Проверяем…') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label><span class="field-title">{{ _('Телефон') }}</span><input name="phone" type="tel" autocomplete="tel" required></label>
+          <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+          <button type="submit">{{ _('Тест') }}</button>
+        </form>
+        <form method="post" action="/admin/sms/providers/{{ p.id }}/toggle" data-submit-label="{{ _('Сохраняем…') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+          <button type="submit">{{ _('Выключить') if p.enabled else _('Включить') }}</button>
+        </form>
+      </details></td>
+    </tr>{% else %}<tr><td colspan="5">{{ _('SMS-провайдеров пока нет.') }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</details>
+<details id="sms-events" class="card console-section-disclosure"{% if events %} open{% endif %}>
+  <summary>{{ _('События доставки') }} · {{ events | length }}</summary>
+  <div class="table-scroller" role="region" tabindex="0" aria-label="{{ _('События доставки SMS') }}">
+    <table><thead><tr><th scope="col">{{ _('Время UTC') }}</th><th scope="col">{{ _('Получатель') }}</th><th scope="col">{{ _('Назначение') }}</th><th scope="col">{{ _('Статус') }}</th><th scope="col">{{ _('Провайдер') }}</th><th scope="col">Correlation</th></tr></thead><tbody>
+    {% for e in events %}<tr>
+      <td>{{ e.created_at }}</td><td>{{ e.destination_masked }}<code class="console-table-sub">{{ e.destination_hash[:12] }}…</code></td>
+      <td><code>{{ e.purpose }}</code></td><td><span class="status-pill {{ 'ok' if e.status == 'sent' else 'warn' }}">{{ e.status }}</span>{% if e.error_code %}<span class="console-table-sub">{{ e.error_code }}</span>{% endif %}</td>
+      <td><code>{{ e.provider_id or _('нет') }}</code><span class="console-table-sub">{{ e.provider_message_id or '' }}</span></td><td><code>{{ e.correlation_id }}</code></td>
+    </tr>{% else %}<tr><td colspan="6">{{ _('Событий доставки пока нет.') }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</details>
+{% endblock %}

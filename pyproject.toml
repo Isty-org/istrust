@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "istrust"
+version = "0.1.0"
+description = "Безопасный backend-сервис аутентификации с минимальной админкой и OAuth2/OIDC-совместимыми endpoint'ами."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.1",
+  "pydantic-settings>=2.3",
+  "pydantic>=2.7",
+  "PyJWT[crypto]>=2.15.1",
+  "argon2-cffi>=23.1",
+  "pyotp>=2.9",
+  "qrcode>=8.2,<9",
+  "jinja2>=3.1",
+  "python-multipart>=0.0.9",
+  "email-validator>=2.0",
+  "cryptography>=42.0",
+  "alembic>=1.13",
+  "itsdangerous>=2.2",
+  "python3-saml>=1.16",
+  "webauthn>=2.8",
+  "publicsuffixlist>=1.1.2.20261209,<2",
+  "redis>=5.0",
+  "maxminddb>=3.0,<4"
+]
+
+[project.optional-dependencies]
+dev = [
+  "setuptools>=68",
+  "pytest>=8.0",
+  "httpx2>=2.13",
+  "ruff>=0.5",
+  "mypy>=1.10",
+  "pip-audit>=2.7",
+  "playwright>=1.62",
+  "pillow>=12.0,<14",
+  "zxing-cpp>=2.3,<4"
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["*.json", "data/*.sha256bin", "data/LICENSE-Django"]
+"*" = ["assets/*.css", "legal_resources/*.json"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = [
+  "integration: проверки с эфемерными PostgreSQL и Redis",
+  "browser: проверки размещённого интерфейса настоящим Chromium",
+]

@@ -1,0 +1,244 @@
+
+
+
+{% set title = _(title) if title else title %}
+{% set flash = _(flash) if flash else flash %}
+{% extends "admin/base.html" %}
+{% import "admin/_components.html" as c with context %}
+{% block head_extra %}
+  <script src="/static/admin-guide.js?v=6" defer></script>
+{% endblock %}
+{% block content %}
+{% set first_client = selected_client %}
+<div class="console-guide-header">
+{{ c.page_header(
+  'Как подключить сервис к {provider_name}',
+  '',
+  'Главная идея',
+  '{provider_name} подтверждает личность. Ваш продукт назначает роли, права и бизнес-доступ.'
+) }}
+{% if clients %}
+<form method="get" action="/admin/integration-guide" class="console-guide-picker">
+  <label for="guide-client-select">{{ _('Примеры для') }}</label>
+  <select id="guide-client-select" name="client">{% for client in clients %}<option value="{{ client.client_id }}"{% if client == first_client %} selected{% endif %}>{{ client.name }} — {{ client.client_id }}</option>{% endfor %}</select>
+  <button type="submit" class="secondary">{{ _('Показать') }}</button>
+</form>
+{% endif %}
+</div>
+
+  <ol class="console-guide-route" aria-label="{{ _('Схема подключения') }}">
+    <li><span>01</span><strong>{{ _('Создайте сервис') }}</strong><small>{{ _('Название, домен, адрес возврата') }}</small></li>
+    <li><span>02</span><strong>{{ _('Передайте настройки') }}</strong><small>{{ _('Issuer, client_id и права') }}</small></li>
+    <li><span>03</span><strong>{{ _('Поставьте кнопку') }}</strong><small>{{ _('«Войти с {operator_name}» на экран входа') }}</small></li>
+    <li><span>04</span><strong>{{ _('Проведите вход') }}</strong><small>{{ _('Человек уходит в {provider_name} и возвращается') }}</small></li>
+    <li><span>05</span><strong>{{ _('Выдайте роль') }}</strong><small>{{ _('Роли живут в самом сервисе') }}</small></li>
+  </ol>
+
+<section class="card">
+  <h2>{{ _('02 · Настройки OIDC') }}</h2>
+  <pre class="code-block"><button type="button" class="copy-button" data-copy-target="env-example" hidden>{{ _('Копировать') }}</button><code id="env-example">AUTH_ISSUER={{ settings.public_base_url }}
+AUTH_DISCOVERY_URL={{ settings.public_base_url }}/.well-known/openid-configuration
+AUTH_CLIENT_ID={{ first_client.client_id if first_client else _('ВАШ_CLIENT_ID') }}
+AUTH_CLIENT_SECRET={{ _('только_для_серверного_клиента') }}
+AUTH_REDIRECT_URI={{ first_client.redirect_uris[0] if first_client and first_client.redirect_uris else _('ВАШ_REDIRECT_URI') }}
+AUTH_SCOPES={{ first_client.scopes | join(' ') if first_client else _('ВАШИ_SCOPES') }}</code></pre>
+  {% if first_client %}
+  {% call c.technical('Параметры сервиса') %}
+    <div class="guide-summary" id="guide-client-summary">
+      <div><b>{{ _('Идентификатор') }}</b><p><code data-guide-value="client_id">{{ first_client.client_id }}</code></p></div>
+      <div><b>{{ _('Тип') }}</b><p><span data-guide-value="client_type">{{ _('публичное') if first_client.client_type == 'public' else _('серверное') }}</span></p></div>
+      <div><b>{{ _('Возврат') }}</b><p><code data-guide-value="redirect_uri">{{ first_client.redirect_uris[0] if first_client.redirect_uris else _('не задано') }}</code></p></div>
+      <div><b>{{ _('Источник') }}</b><p><code data-guide-value="origin">{{ first_client.allowed_origins[0] if first_client.allowed_origins else _('не задано') }}</code></p></div>
+      <div><b>{{ _('Права') }}</b><p><code data-guide-value="scopes">{{ first_client.scopes | join(' ') }}</code></p></div>
+      <div><b>PKCE</b><p><span data-guide-value="pkce">{{ _('да') if first_client.require_pkce else _('нет') }}</span></p></div>
+    </div>
+  {% endcall %}
+  {% else %}
+    <div class="cardless-note">
+      <b>{{ _('Клиента ещё нет.') }}</b>
+      <p>{{ _('Создайте сервис, чтобы получить настройки для подключения.') }}</p>
+      <a class="button" href="/admin/clients#create-client">{{ _('Создайте сервис') }}</a>
+    </div>
+  {% endif %}
+</section>
+
+{% if operator_console %}{% include 'admin/_signin_kit.html' %}{% endif %}
+
+<div data-tabs-root>
+{{ c.tabs([
+  {'id':'hosted','label':'Размещённый вход'},
+  {'id':'roles','label':'Роли'},
+  {'id':'rest','label':'Свой интерфейс'},
+  {'id':'mail','label':'Почта'},
+  {'id':'external','label':'Внешний вход'},
+  {'id':'check','label':'Проверка'}
+], 'hosted') }}
+
+<section class="card is-active" id="hosted" data-tab-panel>
+  <h2>{{ _('Сценарий 1. Размещённый вход {provider_name}') }}</h2>
+  <div class="split-lab">
+    <div>
+      <h3>{{ _('Сделать в {provider_name}') }}</h3>
+      <ol class="mini-steps">
+        <li><div><strong>{{ _('Создайте сервис') }}</strong><small>{{ _('Тип, адрес возврата, источники запросов, права.') }}</small></div></li>
+        <li><div><strong>{{ _('Включите нужные методы входа') }}</strong><small>{{ _('Пароль, ссылка на почту, SMS, внешний вход или ключи устройства.') }}</small></div></li>
+        <li><div><strong>{{ _('Проверьте пользовательский экран') }}</strong><small>{{ _('Откройте') }} <a href="/ui/login">/ui/login</a> {{ _('и убедитесь, что лишних кнопок нет.') }}</small></div></li>
+      </ol>
+    </div>
+    <div>
+      <h3>{{ _('Сделать в своём продукте') }}</h3>
+      <ol class="mini-steps">
+        <li><div><strong>{{ _('Сделайте кнопку «Войти»') }}</strong><small>{{ _('Она отправляет пользователя в {provider_name}.') }}</small></div></li>
+        <li><div><strong>{{ _('Примите возврат') }}</strong><small>{{ _('Callback получает код входа и проверяет защитную строку.') }}</small></div></li>
+        <li><div><strong>{{ _('Назначьте локальную роль') }}</strong><small>{{ _('По стабильному идентификатору пользователя.') }}</small></div></li>
+      </ol>
+    </div>
+  </div>
+  <div class="recipe-deck">
+    {% call c.technical('Рецепт: ссылка, куда ведёт кнопка «Войти»') %}
+      <pre class="code-block"><button type="button" class="copy-button" data-copy-target="authorize-example">{{ _('Копировать') }}</button><code id="authorize-example">GET {{ settings.public_base_url }}/oauth/authorize
+  ?response_type=code
+  &client_id={{ first_client.client_id if first_client else 'sa_' ~ _('ВАШ_CLIENT_ID') }}
+  &redirect_uri={{ first_client.redirect_uris[0] if first_client and first_client.redirect_uris else _('ВАШ_REDIRECT_URI') }}
+  &scope=openid%20profile%20email%20offline_access
+  &state={{ _('СЛУЧАЙНАЯ_СТРОКА') }}
+  &code_challenge=PKCE_CHALLENGE
+  &code_challenge_method=S256</code></pre>
+    {% endcall %}
+    {% call c.technical('Рецепт: обменять код на токены и получить профиль') %}
+      <pre class="code-block"><button type="button" class="copy-button" data-copy-target="token-example">{{ _('Копировать') }}</button><code id="token-example">curl -X POST {{ settings.public_base_url }}/oauth/token \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d 'grant_type=authorization_code' \
+  -d 'client_id={{ first_client.client_id if first_client else 'sa_' ~ _('ВАШ_CLIENT_ID') }}' \
+  -d 'code={{ _('КОД_ИЗ_CALLBACK') }}' \
+  -d 'redirect_uri={{ first_client.redirect_uris[0] if first_client and first_client.redirect_uris else _('ВАШ_REDIRECT_URI') }}' \
+  -d 'code_verifier={{ _('ВАШ_PKCE_VERIFIER') }}'</code></pre>
+      <pre class="code-block"><button type="button" class="copy-button" data-copy-target="userinfo-example">{{ _('Копировать') }}</button><code id="userinfo-example">curl {{ settings.public_base_url }}/oauth/userinfo \
+  -H 'Authorization: Bearer ACCESS_TOKEN'</code></pre>
+    {% endcall %}
+  </div>
+</section>
+
+<section class="card" id="roles" data-tab-panel>
+  <h2>{{ _('Где живут роли') }}</h2>
+  <div class="compact-copy">
+    <p>{{ _('{provider_name} говорит: «это тот самый человек».') }}</p>
+    <p>{{ _('Ваш продукт говорит: «этому человеку можно смотреть отчёты, создавать заявки или управлять проектом».') }}</p>
+  </div>
+  <div class="guide-table">
+    <div><b>{{ _('Берём из {provider_name}') }}</b><p><code>sub</code>, email, {{ _('телефон, статус подтверждения.') }}</p></div>
+    <div><b>{{ _('Храним у себя') }}</b><p>{{ _('Локальную роль, права, принадлежность к проекту или организации.') }}</p></div>
+    <div><b>{{ _('По умолчанию') }}</b><p>{{ _('Новый пользователь получает минимальную роль, например «наблюдатель».') }}</p></div>
+    <div><b>{{ _('Повышение доступа') }}</b><p>{{ _('Делает администратор вашего продукта, а не сам пользователь.') }}</p></div>
+  </div>
+</section>
+
+<section class="card" id="rest" data-tab-panel>
+  <h2>{{ _('Сценарий 2. Свой интерфейс входа') }}</h2>
+  <div class="cardless-note">
+    <b>{{ _('Используйте только для своего доверенного продукта.') }}</b>
+    <p>{{ _('Если продукт сторонний, проще и безопаснее отправлять пользователя на размещённый вход {provider_name}.') }}</p>
+  </div>
+  <div class="choice-grid">
+    <div class="choice-card"><h3>{{ _('Регистрация') }}</h3><p>{{ _('Email/телефон, пароль, согласие на ПДн.') }}</p></div>
+    <div class="choice-card"><h3>{{ _('Вход') }}</h3><p>{{ _('Идентификатор, пароль, возможно второй фактор.') }}</p></div>
+    <div class="choice-card"><h3>{{ _('Восстановление') }}</h3><p>{{ _('Ссылка на email или иной включённый канал.') }}</p></div>
+  </div>
+  <div class="recipe-deck">
+    {% call c.technical('Рецепт: регистрация через API') %}
+      <pre class="code-block"><button type="button" class="copy-button" data-copy-target="rest-register-example">{{ _('Копировать') }}</button><code id="rest-register-example">curl -X POST {{ settings.public_base_url }}/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "email": "user@example.ru",
+    "password": "Correct-Horse-Battery-2026",
+    "client_id": "{{ first_client.client_id if first_client else 'default' }}",
+    "consent_personal_data": true
+  }'</code></pre>
+    {% endcall %}
+    {% call c.technical('Рецепт: вход и выход') %}
+      <pre class="code-block"><button type="button" class="copy-button" data-copy-target="rest-login-example">{{ _('Копировать') }}</button><code id="rest-login-example">curl -X POST {{ settings.public_base_url }}/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "identifier": "user@example.ru",
+    "password": "Correct-Horse-Battery-2026",
+    "client_id": "{{ first_client.client_id if first_client else 'default' }}",
+    "scope": "openid profile email"
+  }'</code></pre>
+      <pre class="code-block"><button type="button" class="copy-button" data-copy-target="logout-example">{{ _('Копировать') }}</button><code id="logout-example">curl -X POST {{ settings.public_base_url }}/api/v1/auth/logout \
+  -H 'Content-Type: application/json' \
+  -d '{"refresh_token": "REFRESH_TOKEN", "client_id": "{{ first_client.client_id if first_client else 'default' }}"}'</code></pre>
+    {% endcall %}
+    {% call c.technical('Рецепт: сброс пароля') %}
+      <pre class="code-block"><button type="button" class="copy-button" data-copy-target="password-reset-request-example">{{ _('Копировать') }}</button><code id="password-reset-request-example">curl -X POST {{ settings.public_base_url }}/api/v1/auth/password/reset/request \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "user@example.ru"}'</code></pre>
+    {% endcall %}
+  </div>
+</section>
+
+<section class="card" id="mail" data-tab-panel>
+  <h2>{{ _('Почта и подтверждение email') }}</h2>
+  <div class="split-lab">
+    <div>
+      <h3>{{ _('Локально') }}</h3>
+      <p>{{ _('Письма остаются в Mailpit. Откройте') }} <code>http://localhost:8025</code>, {{ _('найдите письмо и перейдите по ссылке.') }}</p>
+    </div>
+    <div>
+      <h3>{{ _('В production') }}</h3>
+      <p>{{ _('Подключите SMTP-провайдера, добавьте SPF, DKIM и DMARC в DNS, затем перезапустите сервис.') }}</p>
+    </div>
+  </div>
+  {% call c.technical('Рецепт: SMTP-переменные') %}
+    <pre class="code-block"><button type="button" class="copy-button" data-copy-target="smtp-production-example">{{ _('Копировать') }}</button><code id="smtp-production-example">SMTP_HOST=smtp.example-provider.ru
+SMTP_PORT=587
+SMTP_USERNAME=no-reply@example.ru
+SMTP_PASSWORD={{ _('секретный_пароль_или_app_password') }}
+SMTP_FROM=no-reply@example.ru
+SMTP_TLS=true</code></pre>
+  {% endcall %}
+</section>
+
+<section class="card" id="external" data-tab-panel>
+  <h2>{{ _('Сценарий 3. Внешний вход') }}</h2>
+  <div class="choice-grid">
+    <a class="choice-card" href="/admin/providers?editor=oidc#oidc"><h3>OIDC/OAuth2</h3><p>{{ _('Yandex ID, VK ID, корпоративный вход.') }}</p><strong>{{ _('Открыть мастер') }}</strong></a>
+    <a class="choice-card" href="/admin/providers?editor=esia#esia"><h3>{{ _('ЕСИА') }}</h3><p>{{ _('Госуслуги, контуры, сертификаты, заявка.') }}</p><strong>{{ _('Открыть мастер') }}</strong></a>
+    <a class="choice-card" href="/admin/providers?editor=saml#saml"><h3>SAML</h3><p>{{ _('Корпоративный IdP, metadata и сертификаты.') }}</p><strong>{{ _('Открыть мастер') }}</strong></a>
+  </div>
+  <div class="split-lab">
+    <div>
+      <h3>{{ _('В {provider_name}') }}</h3>
+      <ol class="mini-steps">
+        <li><div><strong>{{ _('Создайте провайдера') }}</strong><small>{{ _('Через мастер, не через сырой JSON, если это возможно.') }}</small></div></li>
+        <li><div><strong>{{ _('Проверьте metadata/JWKS') }}</strong><small>{{ _('Убедитесь, что endpoint-ы принадлежат нужному сервису.') }}</small></div></li>
+        <li><div><strong>{{ _('Опубликуйте кнопку') }}</strong><small>{{ _('Только после успешной проверки.') }}</small></div></li>
+      </ol>
+    </div>
+    <div>
+      <h3>{{ _('Во внешнем сервисе') }}</h3>
+      <ol class="mini-steps">
+        <li><div><strong>{{ _('Создайте приложение') }}</strong><small>{{ _('В кабинете Yandex, VK, IdP, ЕСИА или SAML-системы.') }}</small></div></li>
+        <li><div><strong>{{ _('Вставьте callback') }}</strong><small><code>{{ settings.public_base_url }}/api/v1/federation/&lt;ID&gt;/callback</code></small></div></li>
+        <li><div><strong>{{ _('Выдайте секрет или metadata') }}</strong><small>{{ _('Секрет храните как ссылку или в защищённом хранилище.') }}</small></div></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="check" data-tab-panel>
+  <h2>{{ _('Финальная проверка') }}</h2>
+  <div class="guide-checklist">
+    <label class="inline"><input type="checkbox"> {{ _('В {provider_name} создан отдельный клиент для нужной среды.') }}</label>
+    <label class="inline"><input type="checkbox"> {{ _('Адрес возврата совпадает с callback в приложении символ в символ.') }}</label>
+    <label class="inline"><input type="checkbox"> {{ _('Для браузера или мобильного приложения включён PKCE S256.') }}</label>
+    <label class="inline"><input type="checkbox"> {{ _('В приложении проверяется защитная строка') }} <code>state</code>.</label>
+    <label class="inline"><input type="checkbox"> {{ _('Роли и права хранятся в базе вашего приложения.') }}</label>
+    <label class="inline"><input type="checkbox"> {{ _('Проверены вход, повторный вход, выход, сброс пароля и запрет доступа без роли.') }}</label>
+  </div>
+  <div class="button-row">
+    <a class="button" href="/admin/start">{{ _('Открыть мастер запуска') }}</a>
+    <a class="button secondary" href="/admin/audit">{{ _('Посмотреть след в аудите') }}</a>
+  </div>
+</section>
+</div>
+{% endblock %}

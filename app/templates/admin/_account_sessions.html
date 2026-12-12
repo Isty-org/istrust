@@ -1,0 +1,48 @@
+
+
+{% macro session_time(value) -%}
+  <time datetime="{{ value.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ value.strftime('%Y-%m-%d %H:%M') }} UTC</time>
+{%- endmacro %}
+<section class="card console-account-methods" id="console-account-sessions" aria-labelledby="console-account-sessions-title">
+  <h2 class="section-heading" id="console-account-sessions-title">{{ _('Сеансы консоли') }}</h2>
+  {% for session in console_sessions %}
+  <details class="console-account-method console-session"{% if session.current %} data-current-session{% endif %}>
+    <summary class="console-account-method-row">
+      <span class="console-account-method-label">
+        <strong>{{ session.device_label or _('Устройство не распознано') }}</strong>
+        <small>{{ _('Passkey') if session.method == 'passkey' else _('Пароль') }} · {{ session_time(session.created_at) }}{% if session.masked_address %} · {{ session.masked_address }}{% endif %}</small>
+      </span>
+      <span class="status-pill {{ 'ok' if session.current else 'info' }}">{{ _('Текущий сеанс') if session.current else _('активен') }}</span>
+      <span class="button secondary">{{ _('Управлять') }}</span>
+    </summary>
+    <div class="console-account-method-content">
+      <dl class="console-session-times">
+        <div><dt>{{ _('Последняя активность') }}</dt><dd>{{ session_time(session.last_seen_at) }}</dd></div>
+        <div><dt>{{ _('Без активности истечёт') }}</dt><dd>{{ session_time(session.expires_at) }}</dd></div>
+      </dl>
+      {% if session.current %}<p class="field-note">{{ _('После завершения этого сеанса потребуется снова войти в консоль.') }}</p>{% endif %}
+      {% if admin.password_hash or confirmed_totp %}
+      <form method="post" action="/admin/account/sessions/{{ session.id }}/revoke" class="form-grid">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {% if admin.password_hash and confirmed_totp %}
+        <p class="wide field-note">{{ _('Введите текущий пароль или код из приложения.') }}</p>
+        {% endif %}
+        {% if admin.password_hash %}
+        <label><span class="field-title">{{ _('Текущий пароль') }}</span>
+          <input type="password" name="current_password" autocomplete="current-password"{% if not confirmed_totp %} required{% endif %}>
+        </label>
+        {% endif %}
+        {% if confirmed_totp %}
+        <label><span class="field-title">{{ _('TOTP-код') }}</span>
+          <input name="mfa_code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"{% if not admin.password_hash %} required{% endif %}>
+        </label>
+        {% endif %}
+        <button type="submit" class="danger wide">{{ _('Завершить сеанс') }}</button>
+      </form>
+      {% else %}
+      <p class="field-note">{{ _('Чтобы подтвердить завершение сеанса, настройте код из приложения.') }}</p>
+      {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+</section>

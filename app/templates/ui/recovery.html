@@ -1,0 +1,29 @@
+
+
+{% extends "ui/auth_base.html" %}
+{% block title %}{{ _('Восстановление доступа') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block main_class %}ui-auth-shell ui-auth-recovery{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel">
+  <a class="auth-back-link" href="/ui/login?next={{ next | urlencode }}">{{ _('← Ко входу') }}</a>
+  <header class="ui-page-header"><h1>{{ _('Проверьте почту') if message else _('Не получается войти?') }}</h1><p>{{ _('Если аккаунт с таким адресом существует и способ доступен, мы отправим инструкцию. Проверьте входящие и папку «Спам».') if message else _('Выберите, что случилось. Поможем вернуться в аккаунт.') }}</p></header>
+  {% if error %}<p class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
+  {% if message %}<p class="auth-trust-note" role="status">{{ _(message) }}</p><a class="button secondary" href="/ui/recovery?next={{ next | urlencode }}">{{ _('Попробовать другой способ') }}</a>{% else %}
+  <form method="post" action="/ui/recovery" class="ui-form" data-submit-label="{{ _('Отправляем инструкцию...') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ next }}">
+    <fieldset class="auth-radio-list"><legend>{{ _('Что случилось?') }}</legend>
+      <label class="auth-radio-card"><input type="radio" name="channel" value="password" checked><span><strong>{{ _('Не помню пароль') }}</strong><small>{{ _('Пришлём ссылку для нового пароля') }}</small></span></label>
+      {% if 'magic_link' in enabled_methods %}<label class="auth-radio-card"><input type="radio" name="channel" value="magic"><span><strong>{{ _('Не приходит код на почту') }}</strong><small>{{ _('Попробуйте вход по ссылке из письма') }}</small></span></label>{% endif %}
+      <label class="auth-radio-card"><input type="radio" name="channel" value="backup"><span><strong>{{ _('Потерян телефон с приложением') }}</strong><small>{{ _('Войдите с резервным кодом после первого шага') }}</small></span></label>
+      {% if 'sms_otp' in enabled_methods %}<label class="auth-radio-card"><input type="radio" name="channel" value="sms_otp"><span><strong>{{ _('Нет доступа к почте') }}</strong><small>{{ _('Получите код на привязанный телефон') }}</small></span></label>{% endif %}
+    </fieldset>
+    <details class="auth-other-methods"><summary>{{ _('Другие способы') }}</summary><div class="auth-radio-list">
+      <label class="auth-radio-card"><input type="radio" name="channel" value="email_verification"><span>{{ _('Ссылка подтверждения email') }}</span></label>
+      {% if 'email_otp' in enabled_methods %}<label class="auth-radio-card"><input type="radio" name="channel" value="email_otp"><span>{{ _('Email-код') }}</span></label>{% endif %}
+    </div></details>
+    <div class="ui-field"><label for="recovery-destination">{{ _('Email или телефон') }}</label><input id="recovery-destination" name="destination" autocomplete="email"></div>
+    <button type="submit">{{ _('Продолжить') }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

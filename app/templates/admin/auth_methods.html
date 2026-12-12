@@ -1,0 +1,42 @@
+
+
+
+{% extends "admin/base.html" %}
+{% block content %}
+{{ admin_page_header(
+  _('Способы входа'),
+  _('Выберите, как люди будут входить. Изменения применятся после подтверждения.'),
+  _('Что здесь важно'),
+  _('Метод можно включить в настройках, но показывать пользователям стоит только после проверки зависимостей.')
+) }}
+
+<div class="method-directory">
+  <section class="card method-directory-intro">
+    <div>
+      <h2>{{ _('Карта методов') }}</h2>
+      <p>{{ _('Сначала проверьте состояние и зависимости, затем включайте метод для всех сервисов.') }}</p>
+    </div>
+    <div class="method-directory-actions">
+      <a class="button" href="/admin/settings#methods">{{ _('Открыть настройки методов') }}</a>
+      <a class="button secondary" href="/ui/login">{{ _('Посмотреть вход') }}</a>
+    </div>
+  </section>
+  <p class="method-status-note">{{ _('Включённый метод может оставаться недоступным, пока не выполнены его требования.') }}</p>
+
+  {% include "admin/_method_catalog.html" %}
+
+  <details class="technical-details method-guide">
+    <summary>{{ _('Как выбирать метод входа') }}</summary>
+    <div class="technical-details-body">
+      <ol class="route-map" aria-label="{{ _('Как выбирать метод входа') }}">
+        <li><span>1</span><strong>{{ _('Кому входить') }}</strong><small>{{ _('Пользователь, админ, сотрудник или гражданин.') }}</small></li>
+        <li><span>2</span><strong>{{ _('Чем подтвердить') }}</strong><small>{{ _('Пароль, письмо, телефон, устройство или внешний сервис.') }}</small></li>
+        <li><span>3</span><strong>{{ _('Что может сломаться') }}</strong><small>{{ _('Почта, SMS, IdP, потерянный телефон.') }}</small></li>
+        <li><span>4</span><strong>{{ _('Как восстановить') }}</strong><small>{{ _('Резервные коды или регламент поддержки.') }}</small></li>
+        <li><span>5</span><strong>{{ _('Показать кнопку') }}</strong><small>{{ _('Только после проверки.') }}</small></li>
+      </ol>
+      <p>{{ _('Выбор влияет на все сервисы. Подтвердите сохранение кодом из приложения администратора.') }}</p>
+    </div>
+  </details>
+</div>
+{% endblock %}

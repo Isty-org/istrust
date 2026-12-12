@@ -1,0 +1,39 @@
+
+{% extends "ui/auth_base.html" %}
+{% set auth_intermediate = true %}
+{% from "ui/scope_labels.html" import scope_label with context %}
+
+{% block title %}{{ _('Разрешение доступа') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block main_class %}ui-auth-shell ui-auth-consent{% endblock %}
+{% block content %}
+<article class="ui-panel consent-panel">
+  <div class="consent-content">
+    {% if client.login_logo_light %}<div class="consent-bridge"><div class="consent-service-mark"><img src="{{ client.login_logo_light }}" alt="{{ client.name }}" width="85" height="34"></div><span aria-hidden="true">{{ auth_icon('lock') }}</span>{% include "ui/operator-brand.html" %}</div>{% endif %}
+    <header class="ui-page-header">
+      <h1>{{ _('{service} просит доступ к вашему {provider_name}', service=client.name) }}</h1>
+      {% if client.display_domain %}<p class="auth-consent-domain">{{ client.display_domain }}</p>{% endif %}
+      <div class="consent-identity"><span class="consent-avatar" aria-hidden="true">{{ (user.email or user.username or user.id)[0] | upper }}</span><span class="consent-identity-email">{{ user.email or user.username or user.id }}</span><a class="consent-change-account" href="/ui/login?next={{ request.state.locale_return_url | urlencode }}" aria-label="{{ _('Сменить аккаунт') }}">{{ _('Сменить') }}</a></div>
+    </header>
+    <div class="consent-permission-columns">
+      <section class="consent-will-receive" aria-labelledby="permissions-title"><h2 id="permissions-title">{{ _('Получит') }}</h2><ul>
+      {% for scope in requested_scopes %}<li>{{ scope_label(scope) }}</li>{% endfor %}
+      </ul></section>
+      <section class="consent-wont-receive" aria-labelledby="excluded-title"><h2 id="excluded-title">{{ _('Не получит') }}</h2><ul>
+        <li>{{ _('Пароль') }}</li>
+        {% if 'mfa:write' in requested_scopes %}
+        <li>{{ _('Закрытые ключи passkey') }}</li>
+        <li>{{ _('Ранее выданные резервные коды') }}</li>
+        {% else %}
+        <li>{{ _('Коды и passkey') }}</li>
+        {% endif %}
+        <li>{{ _('Данные других сервисов') }}</li>
+      </ul></section>
+    </div>
+    <details class="ui-help"><summary>{{ _('Что означает разрешение') }}</summary><p>{{ _('Приложение получит только перечисленные права в рамках текущего запроса. Если откажете, приложение не получит доступ по этому запросу.') }}</p></details>
+    <form method="post" action="/oauth/authorize" class="button-row consent-actions" data-submit-label="{{ _('Обрабатываем решение...') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="request_id" value="{{ request_id }}">
+      <button type="submit" name="decision" value="deny" class="secondary">{{ _('Отмена') }}</button><button type="submit" name="decision" value="approve">{{ _('Разрешить и войти') }}</button>
+    </form>
+  </div>
+</article>
+{% endblock %}

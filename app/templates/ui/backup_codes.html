@@ -1,0 +1,22 @@
+
+{% extends "ui/account_base.html" %}
+{% from "ui/account_confirmation.html" import confirmation_gate with context %}
+{% block title %}{{ _('Резервные коды') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block account_content %}
+<section class="ui-section">
+  <header class="ui-page-header"><h1>{{ _('Резервные коды') }}</h1><p class="ui-muted">{{ _('Запасной вход на случай, если пропадут телефон, приложение или passkey. Каждый код срабатывает один раз.') }}</p></header>
+  {% if error %}<p id="backup-codes-form-error" class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
+  {% if codes %}{% set issued_codes = codes %}{% include "ui/issued_backup_codes.html" %}{% endif %}
+  <article class="ui-panel"><div class="account-section-heading"><h2>{{ _('Текущий набор') }}</h2><span class="account-tag">{{ status.remaining_count }} {{ _('из') }} {{ status.total_count }}</span></div><p class="ui-muted">{{ _('Истекают') }}: {{ status.expires_at.strftime('%d.%m.%Y') if status.expires_at else _('нет активного набора') }}</p>{% if status.low_remaining %}<p class="ui-warning" role="status">{{ _('Осталось мало резервных кодов.') }}</p>{% endif %}</article>
+  <details class="ui-help ui-panel"{% if not codes and not status.created %} open{% endif %}><summary>{{ _('Создать новый набор') }}</summary>
+    <form method="post" action="/ui/security/backup-codes/generate" class="ui-form" data-submit-label="{{ _('Создаём набор...') }}"{% if error %} aria-describedby="backup-codes-form-error"{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">{{ confirmation_gate() }}<p class="ui-muted">{{ _('Новый набор отменяет все старые коды.') }}</p><button type="submit">{{ _('Создать') }}</button>
+    </form>
+  </details>
+  <details class="ui-help ui-panel"><summary>{{ _('Отозвать неиспользованные коды') }}</summary>
+    <form method="post" action="/ui/security/backup-codes/revoke" class="ui-form" data-submit-label="{{ _('Отзываем коды...') }}"{% if error %} aria-describedby="backup-codes-form-error"{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">{{ confirmation_gate() }}<button type="submit" class="danger">{{ _('Отозвать') }}</button>
+    </form>
+  </details>
+</section>
+{% endblock %}

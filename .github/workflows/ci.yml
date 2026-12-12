@@ -1,0 +1,36 @@
+name: Standalone checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Install development dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.lock
+          python -m pip check
+      - name: Check source and callback handling
+        run: |
+          python -m ruff check app tests quickstart
+          python -B -m pytest -q
+      - name: Start the example on loopback
+        run: |
+          docker compose up --build --wait
+          curl --fail --silent --output /dev/null http://localhost:8080/ready
+          curl --fail --silent --output /dev/null http://127.0.0.1:8081/
+          curl --fail --silent --output /dev/null http://127.0.0.1:8025/
+      - name: Confirm a first sign-in through Mailpit and the demo callback
+        run: |
+          python -m playwright install --with-deps chromium --only-shell
+          python -B quickstart/check_login.py
+      - name: Remove disposable project
+        if: always()
+        run: docker compose down --volumes

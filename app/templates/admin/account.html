@@ -1,0 +1,115 @@
+
+
+
+
+
+{% extends "admin/base.html" %}
+{% block head_extra %}{% if passkey_enabled %}<script src="/static/webauthn-codec.js?v=1" defer></script><script src="/static/admin-passkeys.js?v=2" defer></script>{% endif %}{% endblock %}
+{% block content %}
+{{ admin_page_header(
+  _('Мой аккаунт'),
+  '',
+  _('Зачем это нужно'),
+  _('Многие изменения в админке требуют TOTP-код администратора. Настройте его здесь перед включением строгих политик и сохранением критичных разделов.'),
+  actions=[{'label': 'Выйти из консоли', 'href': '/admin/logout', 'secondary': true}]
+) }}
+{% from 'admin/_components.html' import deferred_button with context %}
+{% set factors = factors | rejectattr('credential.account_only') | list %}
+{% set confirmed_totp = factors | selectattr('confirmed') | selectattr('secret_ciphertext') | list %}
+
+{% if error %}<div class="error" role="alert" aria-live="assertive">{{ _(error) }}</div>{% endif %}
+
+<section class="card console-account-profile" aria-label="{{ _('Профиль') }}">
+  <span class="console-avatar" aria-hidden="true">{{ (admin.username or admin.email or admin.id)[:2] | upper }}</span>
+  <div><b>{{ admin.email or admin.username or admin.id }}</b><p>{{ _('Аккаунт создан') }} · {{ admin.created_at.strftime('%Y-%m-%d') }}</p></div>
+  <span class="status-pill info">{{ _('Суперадминистратор') if admin.is_superuser else _('Администратор сервисов') }}</span>
+</section>
+
+<section class="card console-account-methods" aria-labelledby="console-account-signin">
+  <h2 class="section-heading" id="console-account-signin">{{ _('Вход в консоль') }}</h2>
+  <details class="console-account-method" id="admin-account-totp"{% if setup or error %} open{% endif %}>
+    <summary class="console-account-method-row"><span class="console-account-method-label"><strong>{{ _('Код из приложения') }}</strong><small>{{ _('Для подтверждения изменений сервиса') }}</small></span><span class="status-pill {{ 'ok' if confirmed_totp else 'off' }}">{{ _('включён') if confirmed_totp else _('Не настроено') }}</span><span class="button secondary">{{ _('Управлять') if confirmed_totp else _('Настроить') }}</span></summary>
+    <div class="console-account-method-content">
+  <p class="page-lead">{{ _('TOTP работает независимо от того, включён ли этот способ входа для обычных пользователей. Это нужно, чтобы администратор мог безопасно подтвердить изменения сервиса.') }}</p>
+
+  {% if setup %}
+    <article class="secret-panel">
+      {% if setup.secret %}
+      <h3>{{ _('Секрет показывается один раз') }}</h3>
+      <p class="secret-value">{{ setup.secret }}</p>
+      <p class="field-note">{{ setup.provisioning_uri }}</p>
+      {% endif %}
+      <p class="field-note">{{ _('Подтвердите код в течение пяти минут после начала настройки.') }}</p>
+      <form method="post" action="/admin/account/totp/confirm" class="form-grid" data-submit-label="{{ _('Подтверждаем…') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="factor_id" value="{{ setup.factor_id }}">
+        <label><span class="field-title">{{ _('Код из приложения') }}</span><input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+        <button type="submit">{{ _('Включить TOTP') }}</button>
+      </form>
+    </article>
+  {% endif %}
+
+  <div class="data-grid factor-list">
+    {% for factor in factors %}
+      <div>
+        <b>{{ _(factor.name) }}</b>
+        <p>{{ _('включён') if factor.confirmed else _('ожидает подтверждения') }}</p>
+        {% if factor.confirmed %}
+          <form method="post" action="/admin/account/totp/revoke" class="form-grid account-factor-form" data-submit-label="{{ _('Отключаем…') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="factor_id" value="{{ factor.id }}">
+            <div class="account-factor-field">
+              <label class="field-title" for="account-revoke-password-{{ factor.id }}">{{ _('Текущий пароль') }}</label>
+              <div class="password-field">
+                <input id="account-revoke-password-{{ factor.id }}" type="password" name="current_password" autocomplete="current-password">
+                <button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать текущий пароль') }}">{{ _('Показать') }}</button>
+              </div>
+            </div>
+            <label><span class="field-title">{{ _('TOTP-код') }}</span><input id="account-revoke-totp-{{ factor.id }}" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+            <button type="submit" class="danger">{{ _('Отключить') }}</button>
+          </form>
+        {% endif %}
+      </div>
+    {% else %}
+      <div><b>{{ _('TOTP не настроен') }}</b><p>{{ _('Начните настройку и подтвердите код из приложения-аутентификатора.') }}</p></div>
+    {% endfor %}
+  </div>
+
+  <form method="post" action="/admin/account/totp/setup" class="account-totp-setup-form form-grid" data-submit-label="{{ _('Готовим…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if admin.password_hash or confirmed_totp %}
+      {% if admin.password_hash and confirmed_totp %}
+        <p class="wide field-note">{{ _('Введите текущий пароль или код из приложения.') }}</p>
+      {% endif %}
+      {% if admin.password_hash %}
+        <label><span class="field-title">{{ _('Текущий пароль') }}</span>
+          <input type="password" name="current_password" autocomplete="current-password"{% if not confirmed_totp %} required{% endif %}>
+        </label>
+      {% endif %}
+      {% if confirmed_totp %}
+        <label><span class="field-title">{{ _('TOTP-код') }}</span>
+          <input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"{% if not admin.password_hash %} required{% endif %}>
+        </label>
+      {% endif %}
+      <button class="wide" type="submit">{{ _('Начать настройку TOTP') }}</button>
+    {% elif passkey_enabled and passkeys | rejectattr('credential.account_only') | list %}
+      {% from 'admin/_passkey_action.html' import action with context %}
+      <input type="hidden" name="challenge_token">
+      <input type="hidden" name="credential">
+      {{ action('totp', _('Подтвердить настройку с passkey')) }}
+      <noscript><p>{{ _('Чтобы подтвердить настройку с passkey, включите JavaScript.') }}</p></noscript>
+    {% else %}
+      <p class="field-note">{{ _('Нет доступного способа подтверждения. Обратитесь к администратору сервиса.') }}</p>
+    {% endif %}
+  </form>
+    </div>
+  </details>
+  <details class="console-account-method" id="admin-account-passkeys"{% if passkeys %} open{% endif %}>
+    <summary class="console-account-method-row"><span class="console-account-method-label"><strong>{{ _('Passkey') }}</strong><small>{{ _('Быстрее кода и защищён от фишинга') }}</small></span><span class="status-pill {{ 'ok' if passkeys else 'off' }}">{{ _('есть') if passkeys else _('нет') }}</span><span class="button{% if passkeys or not passkey_enabled %} secondary{% endif %}">{{ _('Управлять') if passkeys else _('Добавить') if passkey_enabled else _('Подробнее') }}</span></summary>
+    {% include 'admin/_account_passkeys.html' %}
+  </details>
+  <div class="console-account-method-row console-account-future" id="console-account-password"><span class="console-account-method-label"><strong>{{ _('Пароль') }}</strong><small>{{ _('Настроено') if admin.password_hash else _('Не настроено') }}</small></span><span aria-hidden="true"></span>{{ deferred_button(_('Сменить')) }}</div>
+  <div class="console-account-method-row console-account-future" id="console-account-backup"><span class="console-account-method-label"><strong>{{ _('Резервные коды') }}</strong><small>—</small></span><span class="status-pill off">—</span>{{ deferred_button(_('Новый набор')) }}</div>
+</section>
+{% include 'admin/_account_sessions.html' %}
+{% endblock %}

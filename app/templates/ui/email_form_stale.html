@@ -1,0 +1,13 @@
+
+{% extends "ui/auth_base.html" %}
+{% block title %}{{ _('Вход уже завершён') if completed else _('Форма устарела') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel auth-state-panel">
+  <div class="auth-state-icon" aria-hidden="true">↻</div>
+  <header class="ui-page-header">
+    <h1>{{ _('Вход уже завершён') if completed else _('Форма устарела') }}</h1>
+    <p role="alert">{{ _('Ваш вход уже подтверждён. Нажмите «Продолжить».') if completed else _('Откройте вход заново, чтобы продолжить.') }}</p>
+  </header>
+  <a class="button" href="{{ continuation }}">{{ _('Продолжить') if completed else _('Начать вход заново') }}</a>
+</section>
+{% endblock %}

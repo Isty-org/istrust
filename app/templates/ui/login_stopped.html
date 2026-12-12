@@ -1,0 +1,12 @@
+
+{% extends "ui/auth_base.html" %}
+{% block title %}{{ _('Мы остановили вход') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel auth-state-panel">
+  <div class="auth-state-icon" aria-hidden="true">!</div>
+  <header class="ui-page-header"><p class="ui-eyebrow">{{ _('Запрос не прошёл проверку') }}</p><h1>{{ _('Мы остановили вход') }}</h1><p>{{ _('Сервис прислал некорректный запрос. Вернитесь в сервис и начните вход заново.') }}</p></header>
+  <p class="auth-error-code"><span>{{ _('Код ошибки') }}</span> <code>{{ error_code }}</code></p>
+  {% if error_reference %}<p class="auth-error-code"><span>{{ _('Номер обращения') }}</span> <code>{{ error_reference }}</code></p>{% endif %}
+  <a class="button" href="/ui/login">{{ _('На страницу входа') }}</a>
+</section>
+{% endblock %}

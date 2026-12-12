@@ -1,0 +1,113 @@
+
+
+
+{% extends "admin/base.html" %}
+{% import "admin/_components.html" as c with context %}
+{% block content %}
+{{ c.page_header('Криптография', '', 'Границы ответственности',
+  '{provider_name} не реализует ГОСТ-алгоритмы и не хранит закрытые ключи. Здесь фиксируются только внешние профили, ссылки на ключи/сертификаты и результаты проверок сертифицированного средства.',
+  [{'href':'/admin/crypto?new=1#crypto-new','label':'Новый профиль'}]) }}
+<section class="card console-signing-summary" aria-label="{{ _('Подпись токенов') }}">
+  <div><p class="console-mono">{{ _('Подпись токенов') }}</p><b>RSA · RS256</b><p>{{ _('ID ключа') }} · <code>{{ signing_key_id }}</code></p></div>
+  <a href="/.well-known/jwks.json">{{ _('Открыть публичные ключи') }}</a>
+</section>
+<section id="crypto-sense" class="console-crypto-prerequisites">
+  <h2 class="console-mono">{{ _('Перед включением ГОСТ-профиля') }}</h2>
+  <div class="console-crypto-checklist">
+    <div><b>{{ _('Где ключ') }}</b><p>{{ _('Ссылка на HSM, Vault, файл или другой внешний контур.') }}</p></div>
+    <div><b>{{ _('Кто поставщик') }}</b><p>{{ _('СКЗИ, шлюз или HSM, который реально выполняет криптооперации.') }}</p></div>
+    <div><b>{{ _('До какого числа') }}</b><p>{{ _('Срок действия сертификата и регламент замены.') }}</p></div>
+    <div><b>{{ _('Что проверено') }}</b><p>{{ _('Профиль включается только после успешной внешней проверки.') }}</p></div>
+  </div>
+</section>
+<section id="crypto-profiles" class="console-table-panel" aria-label="{{ _('Криптопрофили') }}">
+  <h2 class="console-panel-title">{{ _('Профили') }}</h2>
+  <div class="table-scroller" role="region" tabindex="0" aria-label="{{ _('Криптопрофили') }}">
+    <table><thead><tr><th scope="col">{{ _('Профиль') }}</th><th scope="col">{{ _('Поставщик') }}</th><th scope="col">{{ _('Сертификат') }}</th><th scope="col">{{ _('Последняя проверка') }}</th><th scope="col">{{ _('Статус') }}</th><th scope="col">{{ _('Действия') }}</th></tr></thead><tbody>
+    {% for p in profiles %}{% set check=last_checks.get(p.id) %}
+      <tr><td><b>{{ p.name }}</b><span class="console-table-sub">{{ p.profile_type }} · {{ p.environment }}</span></td>
+        <td>{{ p.provider_name }}</td><td>{% if p.expires_at %}{{ _('до') }} {{ p.expires_at.strftime('%Y-%m-%d') }}{% else %}{{ _('не задано') }}{% endif %}</td>
+        <td>{% if check %}<span class="status-pill {{ 'ok' if check.status == 'success' else 'warn' }}">{{ _(copy.audit_status_label(check.status)) }}</span><span class="console-table-sub">{{ check.checked_at }}</span>{% else %}{{ _('нет') }}{% endif %}</td>
+        <td><span class="status-pill {{ 'ok' if p.enabled else 'off' }}">{{ _('включён') if p.enabled else _('выключен') }}</span></td>
+        <td><details class="console-action-details"><summary>{{ _('Управление') }}</summary>
+          <dl class="details"><dt>{{ _('Ключ') }}</dt><dd><code>{{ p.key_ref or _('нет') }}</code></dd><dt>{{ _('Сертификат') }}</dt><dd><code>{{ p.certificate_ref or _('нет') }}</code></dd><dt>{{ _('Сведения о сертификации') }}</dt><dd>{{ p.certification_info or _('нет') }}</dd></dl>
+          {% if check %}<pre>{{ check_details[check.id] | tojson(indent=2) }}</pre>{% endif %}
+          <form method="post" action="/admin/crypto/profiles/{{ p.id }}/toggle" data-submit-label="{{ _('Сохраняем…') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+            <button type="submit">{{ _('Выключить') if p.enabled else _('Включить') }}</button>
+          </form>
+          <form method="post" action="/admin/crypto/profiles/{{ p.id }}/checks" data-submit-label="{{ _('Записываем…') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="check_type" value="provider_status">
+            <label><span class="field-title">{{ _('Статус') }}</span><select name="status">{% for value in ['success','warning','failed'] %}<option value="{{ value }}">{{ _(copy.audit_status_label(value)) }}</option>{% endfor %}</select></label>
+            <label><span class="field-title">{{ _('Результат внешней проверки') }}</span><textarea name="details_json" rows="3">{}</textarea></label>
+            <p class="field-note">{{ _('Запишите фактический результат внешней проверки.') }}</p>
+            <button type="submit">{{ _('Записать проверку') }}</button>
+          </form>
+        </details></td>
+      </tr>
+    {% else %}<tr><td colspan="6"><div class="console-empty">{{ _('Криптопрофилей пока нет.') }}</div></td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</section>
+<p class="field-note">{{ _('Включение и выключение профиля подтверждается кодом из приложения и попадает в аудит.') }}</p>
+<details id="crypto-new" class="card console-section-disclosure"{% if request.query_params.get('new') == '1' %} open{% endif %}>
+  <summary>{{ _('Новый криптопрофиль') }}</summary>
+  <form method="post" action="/admin/crypto/profiles" data-submit-label="{{ _('Создаём…') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-grid">
+        <label><span class="field-title">{{ _('Название') }}</span><input name="name" required></label>
+        <label><span class="field-title">{{ _('Тип профиля') }}</span>
+          <select name="profile_type">
+            {% for value in profile_types %}
+              <option value="{{ value }}">{{ value }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label><span class="field-title">{{ _('Поставщик СКЗИ') }}</span><input name="provider_name" placeholder="{{ _('КриптоПро, ViPNet, HSM-шлюз') }}" required></label>
+        <label><span class="field-title">{{ _('Окружение') }}</span>
+          <select name="environment">
+            {% for value in environments %}
+              <option value="{{ value }}">{{ value }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label><span class="field-title">{{ _('Ссылка на ключ') }}</span><input name="key_ref" placeholder="{{ _('hsm://slot/key или vault://...') }}"></label>
+        <label><span class="field-title">{{ _('Ссылка на сертификат') }}</span><input name="certificate_ref" placeholder="{{ _('hsm://slot/cert или vault://...') }}"></label>
+        <label><span class="field-title">{{ _('Действует до') }}</span><input name="expires_at" type="datetime-local"></label>
+        <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+      </div>
+      <label><span class="field-title">{{ _('Сведения о сертификации') }}</span><textarea name="certification_info" rows="2" placeholder="{{ _('Номер сертификата, область применения, владелец контура') }}"></textarea></label>
+      <label><span class="field-title">{{ _('Настройки JSON') }}</span><textarea name="config_json" rows="4">{}</textarea></label>
+      <p class="field-note">{{ _('Профиль можно включить только после записи успешной проверки внешнего СКЗИ и повторного MFA-подтверждения.') }}</p>
+      <button type="submit">{{ _('Создать профиль') }}</button>
+    </form>
+</details>
+<details id="crypto-journal" class="card console-section-disclosure"><summary>{{ _('Журнал подписанных операций') }}</summary>
+    <div class="table-scroller" role="region" tabindex="0" aria-label="{{ _('Журнал подписанных операций') }}">
+    <table>
+      <tr>
+        <th>{{ _('Время UTC') }}</th>
+        <th>{{ _('Операция') }}</th>
+        <th>{{ _('Пользователь') }}</th>
+        <th>Payload hash</th>
+        <th>{{ _('Сертификат') }}</th>
+        <th>{{ _('Статус') }}</th>
+      </tr>
+      {% for op in signed_operations %}
+      <tr>
+        <td>{{ op.created_at }}</td>
+        <td>{{ op.operation_type }}<br><span class="muted">{{ op.subject_id }}</span></td>
+        <td><code>{{ op.actor_user_id or '' }}</code></td>
+        <td><code>{{ op.payload_hash }}</code><br><span class="muted">{{ op.payload_hash_algorithm }}</span></td>
+        <td>{{ op.certificate_subject or '' }}<br><code>{{ op.certificate_thumbprint or '' }}</code></td>
+        <td><span class="status-pill {{ 'ok' if op.verification_status == 'success' else 'warn' }}">{{ op.verification_status }}</span></td>
+      </tr>
+      {% endfor %}
+    </table>
+    </div>
+  </details>
+<details id="crypto-rules" class="card console-section-disclosure"><summary>{{ _('Эксплуатационные регламенты') }}</summary>
+    <p>{{ _('До промышленного включения владелец контура должен зафиксировать выпуск и установку сертификатов, хранение носителей ключей, ротацию, отзыв, действия при компрометации, резервирование шлюза/СКЗИ и периодическую проверку журналов.') }}</p>
+  </details>
+{% endblock %}

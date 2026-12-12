@@ -1,0 +1,50 @@
+
+
+
+{% extends "admin/base.html" %}
+{% import "admin/_components.html" as c with context %}
+{% block content %}
+{{ c.page_header('Аудит', '', 'Как читать журнал',
+  'Начинайте с статуса, действия, времени и пользователя. Технические метаданные раскрываются отдельно и не должны содержать секретов.',
+  [{'label':'Выгрузить CSV','secondary':true,'disabled':true}]) }}
+
+<section class="console-audit-summary" aria-label="{{ _('Сводка текущей выборки') }}">
+  <div><span>{{ _('Событий') }}</span><b>{{ events | length }}</b></div>
+  <div><span>{{ _('Ошибок') }}</span><b>{{ failed_count }}</b></div>
+  <div><span>{{ _('Действий админов') }}</span><b>{{ admin_count }}</b></div>
+  <div><span>{{ _('Показано') }}</span><b>{{ events | length }} / 300</b></div>
+</section>
+<form method="get" action="/admin/audit" class="console-audit-filters" aria-label="{{ _('Фильтры') }}">
+  <label><span class="field-title">{{ _('Статус') }}</span><select name="status">
+    <option value="" {% if not filters.status %}selected{% endif %}>{{ _('любой') }}</option>
+    <option value="success" {% if filters.status == 'success' %}selected{% endif %}>{{ _('успех') }}</option>
+    <option value="failed" {% if filters.status == 'failed' %}selected{% endif %}>{{ _('ошибка') }}</option>
+  </select></label>
+  <label><span class="field-title">{{ _('Действие содержит') }}</span><input name="action" value="{{ filters.action }}" placeholder="login, provider, settings"></label>
+  <label><span class="field-title">{{ _('ID пользователя') }}</span><input name="actor" value="{{ filters.actor }}"></label>
+  <label><span class="field-title">{{ _('С даты (UTC)') }}</span><input type="datetime-local" name="since" value="{{ filters.since }}"></label>
+  <label><span class="field-title">{{ _('До даты (UTC)') }}</span><input type="datetime-local" name="until" value="{{ filters.until }}"></label>
+  <button type="submit">{{ _('Применить') }}</button>
+  <a href="/admin/audit">{{ _('Сбросить фильтры') }}</a>
+  <a href="{{ export_url }}">{{ _('Выгрузить NDJSON') }}</a>
+</form>
+<section class="console-table-panel" aria-label="{{ _('События') }}" tabindex="0">
+  <table class="console-audit-table">
+    <thead><tr><th scope="col">{{ _('Время UTC') }}</th><th scope="col">{{ _('Событие') }}</th><th scope="col">{{ _('Кто') }}</th><th scope="col">{{ _('Где') }}</th><th scope="col">{{ _('Статус') }}</th></tr></thead>
+    <tbody>{% for e in events %}
+      <tr>
+        <td><time datetime="{{ e.created_at.isoformat() }}">{{ e.created_at.strftime('%Y-%m-%d') }}<span class="console-table-sub">{{ e.created_at.strftime('%H:%M:%S') }}</span></time></td>
+        <td><b>{{ _(copy.audit_action_label(e.action)) }}</b><code class="console-table-sub">{{ e.action }}</code>
+          <details class="console-audit-details"><summary>{{ _('Метаданные события') }}</summary>
+            <dl class="details"><dt>{{ _('ID пользователя') }}</dt><dd><code>{{ e.actor_user_id or _('нет') }}</code></dd><dt>{{ _('ID запроса') }}</dt><dd><code>{{ e.request_id or _('нет') }}</code></dd><dt>{{ _('Устройство') }}</dt><dd>{{ e.user_agent or _('нет') }}</dd></dl>
+            <pre class="console-audit-metadata">{{ event_metadata[e.id] | tojson(indent=2) }}</pre>
+          </details>
+        </td>
+        <td><span>{{ event_actors.get(e.actor_user_id, e.actor_user_id or _('нет')) }}</span></td>
+        <td><code>{{ e.ip_address or _('нет') }}</code></td>
+        <td><span class="status-pill {{ copy.audit_status_class(e.status) }}">{{ _(copy.audit_status_label(e.status)) }}</span></td>
+      </tr>
+    {% else %}<tr><td colspan="5"><div class="console-empty"><b>{{ _('Событий по фильтру нет.') }}</b><p><a href="/admin/audit">{{ _('Сбросить фильтры') }}</a></p></div></td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endblock %}

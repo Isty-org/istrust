@@ -1,0 +1,11 @@
+
+
+{% macro confirmation_gate(intent_factor='', return_to='') -%}
+{% if request.state.step_up_confirmed | default(false) %}
+<p class="ui-hint stepup-confirmed">{{ _('Личность подтверждена. Можно продолжить.') }}</p>
+{% else %}
+{% set return_to = return_to or ('/ui/profile?edit=name' if request.url.path.startswith('/ui/profile') else request.url.path) %}
+<p class="ui-hint">{{ _('Перед важным действием подтвердите, что это вы.') }}</p>
+<a class="button secondary" href="/ui/confirm?{{ {'next': return_to, 'intent_factor': intent_factor} | urlencode }}">{{ _('Подтвердить личность') }}</a>
+{% endif %}
+{%- endmacro %}

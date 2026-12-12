@@ -1,0 +1,32 @@
+
+{% extends "ui/auth_base.html" %}
+{% set auth_intermediate = true %}
+{% block title %}{{ _('Выберите аккаунт') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block main_class %}ui-auth-shell ui-auth-consent{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel">
+  {% include "ui/service_chip.html" %}
+  <header class="ui-page-header">
+    <h1>{{ _('Выберите аккаунт') }}</h1>
+    <p>{% if service_registration_available %}{{ _('Создайте аккаунт в приложении или выберите другой {provider_name}.') }}{% else %}{{ _('Продолжите с этим аккаунтом или войдите с другим.') if user else _('Войдите в {provider_name}, чтобы продолжить в сервис.') }}{% endif %}</p>
+  </header>
+  {% if account_unavailable %}<p class="ui-status ui-status--danger" role="alert">{{ _('С выбранным аккаунтом войти не удалось. Выберите аккаунт с доступом к сервису.') }}</p>{% endif %}
+  {% if service_registration_available %}<p class="ui-status" role="status">{{ _('Для этого {provider_name} ещё нет аккаунта в приложении «{name}».', name=login_service.name) }}</p>{% endif %}
+  {% if user %}<div class="consent-identity"><span class="consent-avatar" aria-hidden="true">{{ (user.email or user.username or user.id)[0] | upper }}</span><span class="consent-identity-email">{{ user.email or user.username or user.id }}</span></div>{% endif %}
+  <form method="post" action="/ui/select-account" class="ui-form" data-submit-label="{{ _('Продолжаем…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="context" value="{{ context }}">
+    {% if service_registration_available %}
+      <button type="submit" name="action" value="register">{{ _('Зарегистрироваться в приложении «{name}»', name=login_service.name) }}</button>
+      <button type="submit" name="action" value="continue" class="secondary">{{ _('Продолжить') }}</button>
+      <button type="submit" name="action" value="another" class="secondary">{{ _('Войти с другим аккаунтом') }}</button>
+    {% elif account_unavailable or not user %}
+      <button type="submit" name="action" value="another">{{ _('Войти с другим аккаунтом') if account_unavailable else _('Войти в {provider_name}') }}</button>
+      {% if user %}<button type="submit" name="action" value="continue" class="secondary">{{ _('Продолжить') }}</button>{% endif %}
+    {% else %}
+      <button type="submit" name="action" value="continue">{{ _('Продолжить') }}</button>
+      <button type="submit" name="action" value="another" class="secondary">{{ _('Войти с другим аккаунтом') }}</button>
+    {% endif %}
+  </form>
+</section>
+{% endblock %}

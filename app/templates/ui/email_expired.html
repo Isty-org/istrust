@@ -1,0 +1,8 @@
+
+{% extends "ui/auth_base.html" %}
+{% block title %}{{ _('Ссылка устарела') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block content %}<section class="ui-panel auth-panel auth-state-panel">
+  <div class="auth-state-icon" aria-hidden="true">↻</div>
+  <header class="ui-page-header"><h1>{{ _('Ссылка устарела') }}</h1><p role="alert">{{ _(error) }}</p></header>
+  <a class="button" href="{{ restart }}" data-login-restart>{{ _('Начать вход заново') }}</a>
+</section>{% endblock %}

@@ -1,0 +1,14 @@
+
+<header class="ui-shell-header auth-header">
+  {% include "ui/operator-brand.html" %}
+  <div class="auth-header-actions">
+    {% if not auth_intermediate | default(false) %}<details class="auth-about">
+      <summary>{{ _('Что такое {provider_name}') }}</summary>
+      <p>{{ _('Один аккаунт для всех сервисов {operator_name}.') }}</p>
+    </details>{% endif %}
+    <nav class="ui-locale-switch" aria-label="{{ _('Язык') }}">
+      <a href="{{ locale_url(request, 'ru') }}" lang="ru" hreflang="ru"{% if current_locale(request) == 'ru' %} aria-current="true"{% endif %}>{{ _('RU') }}</a>
+      <a href="{{ locale_url(request, 'en') }}" lang="en" hreflang="en"{% if current_locale(request) == 'en' %} aria-current="true"{% endif %}>{{ _('EN') }}</a>
+    </nav>
+  </div>
+</header>

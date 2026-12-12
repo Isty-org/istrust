@@ -1,0 +1,75 @@
+
+
+
+
+{% extends "admin/base.html" %}
+{% block content %}
+{{ admin_page_header(_('Почта'), actions=[{'href':'/admin/mail/templates','label':_('Шаблоны писем'), 'secondary':true}, {'href':'/admin/mail?smtp=1#mail-smtp','label':_('Тестовое письмо'), 'secondary':true}]) }}
+{% if operator_console %}{% include "operator_private/console/mail_overview.html" %}{% endif %}
+<details class="technical-details console-mail-settings" id="mail-smtp"{% if not operator_console or request.query_params.get('smtp') == '1' %} open{% endif %}>
+<summary>{{ _('Настройка SMTP и тестовое письмо') }}</summary><div class="technical-details-body">
+<p class="page-lead">{{ _('Настройте SMTP, отправьте тестовое письмо и опубликуйте проверенную ревизию.') }}</p>
+<div class="console-overview-columns">
+<div class="console-overview-primary">
+<section class="card">
+  <div class="section-heading-row"><h2>{{ _('Действующий источник') }}</h2><span class="status-pill {{ 'ok' if readiness == 'mail_active' else 'warn' }}">{{ _('опубликовано') if readiness == 'mail_active' else _('нужна проверка') }}</span></div>
+  <dl class="details"><div><dt>{{ _('Источник') }}</dt><dd>{{ _('Управляемый SMTP') if channel and channel.source == 'managed' else _('SMTP из окружения') }}</dd></div>
+    <div><dt>{{ _('Состояние') }}</dt><dd>{{ _(copy.mail_readiness_label(readiness)) }}</dd></div>
+    {% if channel and channel.source == 'managed' %}<div><dt>{{ _('Ревизия') }}</dt><dd><code>{{ channel.active_revision_id }}</code></dd></div>{% endif %}
+  </dl>
+  <p class="field-note">{{ _('Окружение считается непроверенным до отдельной проверки оператором. Тест означает принятие письма SMTP-сервером, но не доставку в ящик.') }}</p>
+  <details class="technical-details"><summary>{{ _('Вернуться к SMTP из окружения') }}</summary><div class="technical-details-body">
+  <form method="post" action="/admin/mail/source" class="form-grid compact">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="source" value="environment"><input type="hidden" name="version" value="{{ channel.version if channel else 0 }}">
+    <label><span class="field-title">{{ _('Код TOTP') }}</span><input name="mfa_code" required inputmode="numeric" autocomplete="one-time-code"></label>
+    <button type="submit">{{ _('Вернуться к SMTP из окружения') }}</button>
+  </form></div></details>
+</section>
+<section class="card">
+  <h2>{{ _('Новая ревизия SMTP') }}</h2>
+  <form method="post" action="/admin/mail/drafts">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid compact">
+      <label><span class="field-title">{{ _('Сервер') }}</span><input name="host" required maxlength="255"></label>
+      <label><span class="field-title">{{ _('Порт') }}</span><input name="port" type="number" min="1" max="65535" value="587" required></label>
+      <label><span class="field-title">{{ _('Защита соединения') }}</span><select name="tls_mode"><option value="starttls">STARTTLS</option><option value="implicit_tls">{{ _('TLS сразу') }}</option><option value="none">{{ _('Без TLS (только development)') }}</option></select></label>
+      <label><span class="field-title">{{ _('Логин') }}</span><input name="username" autocomplete="off"></label>
+      <label><span class="field-title">{{ _('Адрес отправителя') }}</span><input name="from_address" type="email" required></label>
+      <label><span class="field-title">Reply-To</span><input name="reply_to" type="email"></label>
+      <label><span class="field-title">{{ _('Ссылка на секрет') }}</span><input name="secret_ref" placeholder="{{ _('env:SMTP_SECRET или file:/...') }}" autocomplete="off"></label>
+      <label><span class="field-title">{{ _('Пароль SMTP') }}</span><input name="secret" type="password" autocomplete="new-password"></label>
+      <label><span class="field-title">{{ _('Код TOTP') }}</span><input name="mfa_code" required inputmode="numeric" autocomplete="one-time-code"></label>
+    </div>
+    <p class="field-note">{{ _('Пустые поля секрета сохраняют секрет последней ревизии только при тех же сервере, порте, защите соединения и логине. Для нового сервера или режима защиты укажите новый секрет.') }}</p>
+    <button type="submit">{{ _('Сохранить черновик') }}</button>
+  </form>
+</section>
+<section class="card">
+  <h2>{{ _('Ревизии') }}</h2>
+  {% for revision in revisions %}
+  <details class="technical-details">
+    <summary>{{ _('Ревизия') }} {{ revision.version }} · {{ revision.host }}:{{ revision.port }}</summary>
+    <div class="technical-details-body">
+    <p>{{ revision.tls_mode }} · {{ revision.from_address }} · {{ _('Проверка') }}: {% if checks[revision.id] %}{{ _('успех') if checks[revision.id].success else checks[revision.id].error_category }}{% else %}{{ _('не проводилась') }}{% endif %}</p>
+    <form method="post" action="/admin/mail/drafts/{{ revision.id }}/test" class="form-grid compact">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label><span class="field-title">{{ _('Тестовый адрес') }}</span><input name="recipient" type="email" required></label>
+      <label><span class="field-title">{{ _('Код TOTP') }}</span><input name="mfa_code" required inputmode="numeric" autocomplete="one-time-code"></label>
+      <button type="submit">{{ _('Отправить тест') }}</button>
+    </form>
+    {% if checks[revision.id] and checks[revision.id].success %}
+    <form method="post" action="/admin/mail/drafts/{{ revision.id }}/publish" class="form-grid compact">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ channel.version if channel else 0 }}">
+      <label><span class="field-title">{{ _('Код TOTP') }}</span><input name="mfa_code" required inputmode="numeric" autocomplete="one-time-code"></label>
+      <button type="submit">{{ _('Опубликовать ревизию') }} {{ revision.version }}</button>
+    </form>
+    {% endif %}
+    </div>
+  </details>
+  {% else %}<p class="field-note">{{ _('Ревизий пока нет.') }}</p>{% endfor %}
+</section>
+</div>
+{% if operator_console %}{% include "operator_private/console/mail_budget.html" %}{% endif %}
+</div>
+</div></details>
+{% endblock %}

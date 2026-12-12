@@ -1,0 +1,100 @@
+
+
+{% extends "admin/base.html" %}
+{% block content %}
+{{ admin_page_header(_('Обзор'), help_title=_('Для чего этот экран'), help_body=_('Здесь собран путь подключения сервиса: способы входа, восстановление доступа, проверка и публикация.'), actions=[{'href':'/admin/integration-guide','label':_('Подключить сервис')}]) }}
+
+<section class="console-health-grid" aria-label="{{ _('Состояние систем') }}">
+  <a class="card console-health" href="/admin/auth-methods"><span class="status-pill {{ 'ok' if readiness.enabled_methods else 'off' }}">{{ _('настроено') if readiness.enabled_methods else _('не настроено') }}</span><strong>{{ _('Вход') }}</strong><span class="console-table-sub">{{ _('Выбрано способов:') }} {{ readiness.enabled_methods | length }}</span></a>
+  <a class="card console-health" href="/admin/mail"><span class="status-pill {{ 'ok' if mail_status == 'mail_active' else 'warn' }}">{{ _('опубликовано') if mail_status == 'mail_active' else _('нужна проверка') }}</span><strong>{{ _('Почта') }}</strong><span class="console-table-sub">{{ _(copy.mail_readiness_label(mail_status)) }}</span></a>
+  <a class="card console-health" href="/admin/sms"><span class="status-pill {{ 'ok' if readiness.published_sms else 'off' }}">{{ _('опубликовано') if readiness.published_sms else _('не опубликовано') }}</span><strong>SMS</strong><span class="console-table-sub">{{ _('Опубликовано провайдеров:') }} {{ readiness.published_sms }}</span></a>
+  <a class="card console-health" href="/admin/crypto"><span class="status-pill info">{{ _('Настройки') }}</span><strong>{{ _('Ключи подписи') }}</strong><span class="console-table-sub">RS256 · <code>{{ signing_key_id }}</code></span></a>
+</section>
+
+<section class="console-overview-metrics" aria-label="{{ _('Основные показатели') }}">
+  {% for label in ['Входы за 24 часа', 'Новые аккаунты', 'Неудачные входы'] %}<div class="card console-deferred" aria-disabled="true"><p class="console-mono">{{ _(label) }}</p><p class="console-metric-number">—</p><span class="console-planned-label">{{ _('Планируется') }}</span></div>{% endfor %}
+</section>
+<details class="technical-details console-overview-details console-database-counts"><summary>{{ _('Показатели базы') }}</summary><section class="console-overview-metrics console-overview-live-counts">
+  {% for key, label in [('users', _('Пользователи')), ('clients', _('Сервисы')), ('providers', _('Провайдеры')), ('audit', _('События аудита'))] %}
+  <div class="card"><p class="console-mono">{{ label }}</p><p class="console-metric-number">{{ counts[key] }}</p><span class="console-table-sub">{{ _('Всего в базе') }}</span></div>
+  {% endfor %}
+</section></details>
+
+<div class="console-overview-columns">
+  <div class="console-overview-primary">
+    <section class="console-table-panel">
+      <header class="console-panel-heading"><h2 id="overview-services">{{ _('Сервисы') }}</h2><a href="/admin/clients">{{ _('Все сервисы') }}</a></header>
+      <div class="table-scroller" role="region" tabindex="0" aria-labelledby="overview-services">
+      <table class="console-overview-services"><thead><tr><th>{{ _('Сервис') }}</th><th>{{ _('Аккаунты') }}</th><th>{{ _('Статус') }}</th></tr></thead><tbody>
+        {% for service in overview.services %}
+        <tr><td><a class="console-row-link" href="/admin/clients/{{ service.id }}">{% if service.logo %}<span class="console-service-logo"><img src="{{ service.logo }}" alt="" width="64" height="28"></span>{% endif %}<span><strong>{{ service.name }}</strong><span class="console-table-sub console-mono">{{ service.client_id }}</span></span></a></td><td class="console-mono">{{ service.accounts }}</td><td><span class="status-pill {{ 'ok' if service.active else 'off' }}">{{ _('активно') if service.active else _('выключено') }}</span></td></tr>
+        {% else %}<tr><td colspan="3">{{ _('Сервисов пока нет.') }} <a href="/admin/clients">{{ _('Создать сервис') }}</a></td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+    <section class="console-table-panel">
+      <header class="console-panel-heading"><h2 id="overview-events">{{ _('Последние события') }}</h2><a href="/admin/audit">{{ _('Аудит') }}</a></header>
+      <div class="table-scroller" role="region" tabindex="0" aria-labelledby="overview-events">
+      <table class="console-overview-events"><thead><tr><th>{{ _('Время') }} · UTC</th><th>{{ _('Действие') }}</th><th>{{ _('Статус') }}</th></tr></thead><tbody>
+        {% for event in overview.events %}
+        <tr><td class="console-mono">{{ event.created_at.strftime('%d.%m %H:%M') }}</td><td>{{ _(copy.audit_action_label(event.action)) }}{% if event.actor %}<span class="console-table-sub">{{ event.actor }}</span>{% endif %}</td><td><span class="status-pill {{ copy.audit_status_class(event.status) }}">{{ _(copy.audit_status_label(event.status)) }}</span></td></tr>
+        {% else %}<tr><td colspan="3">{{ _('Событий пока нет.') }}</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+  </div>
+  <aside class="console-overview-secondary">
+    <section class="card"><h2>{{ _('Требует внимания') }}</h2><ul class="console-attention-list">
+      {% if mail_status != 'mail_active' %}<li><strong>{{ _('Почта требует внимания') }}</strong><p>{{ _(copy.mail_readiness_label(mail_status)) }}</p><a href="/admin/mail">{{ _('Открыть') }}</a></li>{% endif %}
+      {% for step in readiness.steps if not step.done %}
+      <li><strong>{{ _(step.label) }}</strong><p>{{ _(step.hint) }}</p><a href="{{ step.url }}">{{ _('Открыть') }}</a></li>
+      {% else %}{% if mail_status == 'mail_active' %}<li>{{ _('Все шаги настройки выполнены.') }}</li>{% endif %}{% endfor %}
+    </ul></section>
+    <section class="card console-launch-summary">
+      <div class="section-heading-row"><h2>{{ _('Мастер запуска') }}</h2><span class="console-mono">{{ readiness.done_count }} / {{ readiness.total_count }}</span></div>
+      <progress value="{{ readiness.done_count }}" max="{{ readiness.total_count }}" aria-label="{{ _('Готовность по шагам') }}">{{ readiness.done_count }} / {{ readiness.total_count }}</progress>
+      <span class="status-pill {{ 'ok' if readiness.done_count == readiness.total_count else 'warn' }}">{{ _(readiness.status) }}</span>
+      <p>{{ _('Следующий шаг:') }} {{ _(readiness.next_step.label) }}</p>
+      <a class="button secondary" href="/admin/start">{{ _('Открыть мастер запуска') }}</a>
+      <details class="technical-details"><summary>{{ _('Готовность по шагам') }}</summary><ul class="readiness-list">{% for step in readiness.steps %}<li><span class="status-pill {{ 'ok' if step.done else 'warn' }}">{{ _('готово') if step.done else _('нужно') }}</span><a href="{{ step.url }}">{{ _(step.label) }}</a></li>{% endfor %}</ul></details>
+    </section>
+  </aside>
+</div>
+
+<details class="technical-details console-overview-details"><summary>{{ _('Что увидит пользователь') }}</summary><div class="technical-details-body">
+  <p class="page-lead">{{ _('Проверяйте пользовательские страницы после каждого изменения методов входа. Если способ не опубликован или не готов, пользователь его не увидит.') }}</p>
+  <div class="guide-table">
+    <div><b>{{ _('Вход') }}</b><p>{{ _('Форма пароля и опубликованные внешние провайдеры.') }}</p><a href="/ui/login">{{ _('Открыть вход') }}</a></div>
+    <div><b>{{ _('Регистрация') }}</b><p>{{ _('Email, телефон, логин, пароль и согласие на ПДн.') }}</p><a href="/ui/register">{{ _('Открыть регистрацию') }}</a></div>
+    <div><b>{{ _('Безопасность') }}</b><p>{{ _('Пароль, код из приложения, ключи входа, резервные коды.') }}</p><a href="/ui/security">{{ _('Открыть кабинет') }}</a></div>
+    <div><b>{{ _('Журнал входов') }}</b><p>{{ _('После тестового входа проверьте запись в журнале аудита.') }}</p><a href="/admin/audit">{{ _('Открыть аудит') }}</a></div>
+  </div>
+</div></details>
+
+<details class="technical-details console-overview-details" id="overview-connection-parameters"><summary>{{ _('Параметры подключения') }}</summary><div class="technical-details-body"><section data-tabs-root>
+  <div class="section-heading-row"><h2 class="section-heading">{{ _('Параметры подключения') }}</h2></div>
+  <p class="page-lead">{{ _('Технические значения доступны для проверки; обычную настройку выполняйте через мастер запуска и сценарные разделы.') }}</p>
+  {{ admin_tabs([{'id':'human','label':_('Коротко')}, {'id':'technical','label':_('Технические параметры')}], 'human') }}
+  <div id="human" data-tab-panel class="is-active">
+    <div class="guide-table">
+      <div><b>{{ _('Адрес сервиса') }}</b><p><code>{{ settings.PUBLIC_BASE_URL }}</code></p></div>
+      <div><b>{{ _('Среда') }}</b><p><code>{{ settings.ENVIRONMENT }}</code></p></div>
+      <div><b>{{ _('Redis для лимитов') }}</b><p>{{ _('настроен') if settings.REDIS_CONFIGURED else _('не настроен') }}</p></div>
+      <div><b>{{ _('SMTP для писем') }}</b><p><code>{{ mail_status }}</code> · <a href="/admin/mail">{{ _('Настроить') }}</a></p></div>
+      <div><b>{{ _('Внешние входы') }}</b><p>{{ _('Опубликовано провайдеров:') }} {{ readiness.published_providers }} · <a href="/admin/providers">{{ _('Открыть') }}</a></p></div>
+    </div>
+  </div>
+  <div id="technical" data-tab-panel>
+    <div class="table-scroller" role="region" tabindex="0" aria-label="{{ _('Технические параметры') }}">
+    <table>
+      {% for key, value in settings.items() %}
+        <tr><th>{{ key }}</th><td><code>{{ value }}</code></td></tr>
+      {% endfor %}
+    </table>
+    </div>
+  </div>
+</section></div></details>
+
+<section class="card warning" role="note">
+  <h2 class="section-heading">{{ _('Проверка перед публикацией') }}</h2>
+  <p>{{ _('Перед передачей сервиса пользователям включите HTTPS, задайте уникальные секреты, настройте production SMTP, резервное копирование БД, модель угроз ИСПДн и MFA администраторам.') }}</p>
+</section>
+{% endblock %}

@@ -1,0 +1,144 @@
+
+
+
+{% set title = _(title) if title else title %}
+{% set flash = _(flash) if flash else flash %}
+{% extends "admin/base.html" %}
+{% import "admin/_components.html" as c with context %}
+{% block content %}
+<div class="console-settings-header">
+{{ c.page_header(
+  'Настройки',
+  '',
+  'Как менять настройки',
+  'Изменения влияют на всех пользователей и все подключённые сервисы. После сохранения проверьте вход тестовым пользователем.'
+) }}
+<button type="submit" form="console-settings">{{ _('Сохранить настройки') }}</button>
+</div>
+
+<div class="console-settings-layout">
+  <nav class="console-settings-nav" aria-label="{{ _('Разделы настроек') }}">
+    {% for id, label in [('basic', 'Основное'), ('tokens', 'Сроки входа'), ('webauthn', 'Ключи входа'), ('backup', 'Резервные коды'), ('methods', 'Методы входа'), ('danger', 'Опасные операции')] %}<a href="#{{ id }}">{{ _(label) }}</a>{% endfor %}
+  </nav>
+  <form id="console-settings" method="post" action="/admin/settings" class="settings-form console-settings-form" data-submit-label="{{ _('Сохраняем…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <section id="basic" class="card">
+      <h2>{{ _('Основное') }}</h2>
+      {{ c.switch('allow_registration', 'Разрешить регистрацию', current.allow_registration, 'Если выключить, новые учётные записи сможет создавать только администратор или интеграция.') }}
+      {{ c.switch('require_personal_data_consent', 'Требовать согласие на обработку ПДн', current.require_personal_data_consent, 'Включайте, если при регистрации нужно фиксировать согласие или другое правовое основание.') }}
+      {{ c.switch('admin_require_mfa', 'Требовать код из приложения для администраторов', current.admin_require_mfa, 'Сначала убедитесь, что у администраторов уже настроен код из приложения.') }}
+      <label><span class="field-title">{{ _('Хранение аудита, дней') }}</span><input name="audit_retention_days" type="number" min="30" value="{{ current.audit_retention_days }}"></label>
+    </section>
+
+    <section id="tokens" class="card">
+      {% set token_policy = current.token_lifetime_policy %}
+      <h2>{{ _('Сроки действия токенов') }}</h2>
+      <p class="page-lead">{{ _('Эти значения применяются к новым токенам после сохранения. Уже выданные токены продолжают жить до своего исходного срока или отзыва.') }}</p>
+      <div class="form-grid">
+        <label><span class="field-title">{{ _('Access token, минут') }}</span><input name="access_token_ttl_minutes" type="number" min="1" max="1440" value="{{ token_policy.access_token_ttl_minutes }}"></label>
+        <label><span class="field-title">{{ _('Refresh token, дней') }}</span><input name="refresh_token_ttl_days" type="number" min="1" max="365" value="{{ token_policy.refresh_token_ttl_days }}"></label>
+      </div>
+      <p class="field-note">{{ _('Access token задаёт, как часто приложение должно обновлять короткий токен доступа. Refresh token задаёт максимальный срок обновляемой сессии.') }}</p>
+    </section>
+
+    <section id="webauthn" class="card">
+      <input type="hidden" name="webauthn_form" value="1">
+      {% set webauthn = current.webauthn_policy %}
+      <h2>{{ _('Ключи входа на устройстве') }}</h2>
+      <p class="page-lead">{{ _('Это политика Passkeys/WebAuthn. Пользователь видит понятное название, браузер проверяет точный домен.') }}</p>
+      <div class="form-grid">
+        <label><span class="field-title">{{ _('Домен проверки') }}</span><input name="webauthn_rp_id" value="{{ webauthn.rp_id }}"></label>
+        <label><span class="field-title">{{ _('Название сервиса в окне браузера') }}</span><input name="webauthn_rp_name" value="{{ webauthn.rp_name }}"></label>
+        <label><span class="field-title">{{ _('Разрешённые адреса страниц') }}</span><textarea name="webauthn_allowed_origins" rows="3">{{ '\n'.join(webauthn.allowed_origins) }}</textarea></label>
+        <label><span class="field-title">{{ _('Сколько ключей можно добавить одному пользователю') }}</span><input name="webauthn_max_credentials_per_user" type="number" min="1" max="50" value="{{ webauthn.max_credentials_per_user }}"></label>
+      </div>
+      {{ c.switch('webauthn_require_user_verification', 'Требовать проверку пользователя на устройстве', webauthn.require_user_verification) }}
+      {{ c.switch('webauthn_allow_passwordless', 'Разрешить вход только ключом без ввода логина', webauthn.allow_passwordless) }}
+      {{ c.switch('webauthn_allow_synced_passkeys', 'Разрешить синхронизируемые ключи входа', webauthn.allow_synced_passkeys) }}
+      {% call c.technical('Экспертные параметры WebAuthn') %}
+        <label><span class="field-title">Resident key</span>
+          <select name="webauthn_resident_key_policy">
+            {% for value in ['discouraged', 'preferred', 'required'] %}
+              <option value="{{ value }}" {% if webauthn.resident_key_policy == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label><span class="field-title">Attestation</span>
+          <select name="webauthn_attestation_policy">
+            {% for value in ['none', 'indirect', 'direct', 'enterprise'] %}
+              <option value="{{ value }}" {% if webauthn.attestation_policy == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label><span class="field-title">{{ _('Разрешённые AAGUID') }}</span><textarea name="webauthn_allowed_aaguids" rows="2">{{ '\n'.join(webauthn.allowed_aaguids) }}</textarea></label>
+        <label><span class="field-title">{{ _('Заблокированные AAGUID') }}</span><textarea name="webauthn_blocked_aaguids" rows="2">{{ '\n'.join(webauthn.blocked_aaguids) }}</textarea></label>
+      {% endcall %}
+    </section>
+
+    <section id="backup" class="card">
+      {% set backup = current.backup_code_policy %}
+      <h2>{{ _('Восстановление доступа') }}</h2>
+      <p class="page-lead">{{ _('Резервные коды помогают не потерять аккаунт после включения дополнительного фактора.') }}</p>
+      {{ c.switch('backup_codes_enabled', 'Разрешить резервные коды', backup.enabled) }}
+      <div class="form-grid">
+        <label><span class="field-title">{{ _('Количество кодов в наборе') }}</span><input name="backup_code_count" type="number" min="1" max="50" value="{{ backup.count }}"></label>
+        <label><span class="field-title">{{ _('Срок действия, дней') }}</span><input name="backup_code_ttl_days" type="number" min="1" max="3650" value="{{ backup.ttl_days }}"></label>
+        <label><span class="field-title">{{ _('Когда предупреждать об остатке') }}</span><input name="backup_code_low_remaining_warning" type="number" min="0" max="50" value="{{ backup.low_remaining_warning }}"></label>
+      </div>
+      {{ c.switch('backup_codes_require_on_mfa_enable', 'Выдавать набор при включении MFA', backup.require_on_mfa_enable) }}
+      {{ c.switch('backup_codes_allow_admin_login', 'Разрешить администраторам вход по резервному коду', backup.allow_admin_login) }}
+    </section>
+
+    <section id="methods" class="card console-settings-methods">
+      <h2>{{ _('Методы входа') }}</h2>
+      <details><summary>{{ _('Открыть подробную карту методов') }}</summary>
+      <p class="page-lead">{{ _('Техническое имя показано мелко. Включайте только способы, которые готовы к проверке.') }}</p>
+      <p class="field-note">{{ _('Статусы показывают сохранённые настройки. Новый выбор вступит в силу после подтверждения и сохранения формы.') }}</p>
+      <div class="method-settings-groups">
+        {% for group in method_groups %}
+        <fieldset class="method-settings-group">
+          <legend>{{ _(group.title) }}</legend>
+          <p>{{ _(group.description) }}</p>
+          {% for card in group.cards %}
+          <div class="method-setting-row">
+            <label class="method-setting-choice">
+              <input type="checkbox" name="enabled_auth_methods" value="{{ card.method.key }}" {% if card.enabled %}checked{% endif %}>
+              <span>
+                <strong>{{ _(card.method.label) }}</strong>
+                <small>{{ _(card.method.short_description) }}</small>
+              </span>
+            </label>
+            {{ c.status(card.status) }}
+            <details class="technical-details method-setting-details">
+              <summary>{{ _('Условия включения') }}</summary>
+              <div class="technical-details-body">{{ _(card.method.required_setup) }}</div>
+            </details>
+          </div>
+          {% endfor %}
+        </fieldset>
+        {% endfor %}
+      </div>
+      <p><a href="/admin/auth-methods">{{ _('Открыть подробную карту методов') }}</a></p>
+      </details>
+    </section>
+
+    <section id="danger" class="card">
+      {% set dangerous = current.dangerous_operation_policy %}
+      <h2>{{ _('Опасные операции') }}</h2>
+      <p class="page-lead">{{ _('Эти барьеры нужны для операций вроде отключения MFA администратора, удаления пользователя или изменения доверенных провайдеров.') }}</p>
+      {{ c.switch('dangerous_require_qualified_signature', 'Требовать УКЭП', dangerous.require_qualified_signature) }}
+      {{ c.switch('dangerous_require_two_admins', 'Требовать подтверждение второго администратора', dangerous.require_two_admins) }}
+      {{ c.switch('dangerous_require_delayed_apply', 'Применять с задержкой', dangerous.require_delayed_apply) }}
+      <label><span class="field-title">{{ _('Задержка применения, минут') }}</span><input name="dangerous_delayed_apply_minutes" type="number" min="1" max="10080" value="{{ dangerous.delayed_apply_minutes }}"></label>
+    </section>
+
+    <section class="cardless-note">
+      <b>{{ _('Подтверждение изменения') }}</b>
+      <p>{{ _('Сохранение настроек влияет на всех пользователей и требует код из приложения администратора.') }}</p>
+      <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+    </section>
+    <button type="submit">{{ _('Сохранить настройки') }}</button>
+  </form>
+</div>
+{% endblock %}

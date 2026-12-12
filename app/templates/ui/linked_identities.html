@@ -1,0 +1,23 @@
+
+{% extends "ui/account_base.html" %}
+{% block title %}{{ _('Внешние входы') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block account_content %}
+<section class="ui-section">
+  <header class="ui-page-header"><p class="ui-eyebrow">{{ _('Аккаунт') }}</p><h1>{{ _('Внешние входы') }}</h1><p class="ui-muted">{{ _('Аккаунты других сервисов, через которые можно войти в {provider_name}. Пароли от них мы не видим и не храним.') }}</p></header>
+  <article class="ui-panel account-list-panel"><h2 class="account-panel-heading">{{ _('Привязано') }}</h2>
+    {% for identity, provider in identities %}
+    <form method="post" action="/ui/linked-identities/{{ identity.id }}/unlink" class="account-method-row" data-submit-label="{{ _('Отвязываем...') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><span class="account-provider-icon" aria-hidden="true">{{ provider.name[:2] | upper }}</span><div><strong>{{ provider.name }}</strong><p class="ui-muted account-mono">{{ identity.provider_subject }}</p>{% if identity.id not in current_ids %}<p class="ui-muted">{{ _('Требуется повторное подтверждение') }}</p>{% endif %}</div><button type="submit" class="secondary">{{ _('Отвязать') }}</button>
+    </form>
+    {% else %}<p class="ui-note">{{ _('Внешних учётных записей пока нет.') }}</p>{% endfor %}
+  </article>
+  <article class="ui-panel account-list-panel"><h2 class="account-panel-heading">{{ _('Можно привязать') }}</h2>
+    {% for provider in providers if provider.id not in linked_ids %}
+    <form method="post" action="/ui/linked-identities/{{ provider.id }}/link/start" class="account-method-row" data-submit-label="{{ _('Переходим...') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><span class="account-provider-icon" aria-hidden="true">{{ provider.name[:2] | upper }}</span><strong>{{ provider.name }}</strong><button type="submit">{{ _('Привязать') }}</button>
+    </form>
+    {% else %}<p class="ui-note">{{ _('Опубликованных провайдеров пока нет.') }}</p>{% endfor %}
+  </article>
+  <aside class="ui-panel account-warning"><p>{{ _('Не удаляйте последний доступный способ входа или восстановления. Сначала добавьте другой способ, если он нужен.') }}</p></aside>
+</section>
+{% endblock %}

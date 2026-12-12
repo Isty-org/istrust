@@ -1,0 +1,13 @@
+
+{% set identity_elsewhere = service_identity_in_catalog | default(false) %}
+{% if login_service and (not identity_elsewhere or login_service.display_domain or login_service.operator_affiliated) %}
+<div class="auth-service-chip">
+  {% if not identity_elsewhere or login_service.display_domain %}
+  <div class="auth-service-identity">
+  {% if not identity_elsewhere %}{% if login_service.login_logo_light %}<img src="{{ login_service.login_logo_light }}" alt="{{ login_service.name }}" width="64" height="28">{% else %}<strong>{{ login_service.name }}</strong>{% endif %}{% endif %}
+  {% if login_service.display_domain %}<span>{{ login_service.display_domain }}</span>{% endif %}
+  </div>
+  {% endif %}
+  {% if login_service.operator_affiliated %}<span class="auth-service-affiliation">{{ auth_icon('check') }} {{ _('Сервис {operator_name}') }}</span>{% endif %}
+</div>
+{% endif %}

@@ -1,0 +1,39 @@
+
+
+{% extends "admin/auth_base.html" %}
+{% block title %}{{ _('Вход в консоль') }}{% endblock %}
+{% block card_class %}console-auth-card console-login-card{% endblock %}
+{% block head_extra %}{% if passkey_enabled %}<script src="/static/webauthn-codec.js?v=1" defer></script><script src="/static/admin-passkeys.js?v=1" defer></script>{% endif %}{% endblock %}
+{% block content %}
+{% import "admin/_help.html" as ui with context %}
+<header class="auth-card-header">
+<div class="auth-heading-row"><div><div class="page-header-kicker">{{ _('Административная консоль') }}</div><h1 id="login-title">{{ _('Вход в консоль') }}</h1></div>
+{% call ui.help(_('О входе')) %}<strong>{{ _('Граница доступа') }}</strong><p>{{ _('Эта форма управляет сервисом авторизации. Пользовательский вход открывается через подключённые приложения.') }}</p><p>{{ _('Введите данные администратора. Одноразовый код нужен, если включена дополнительная проверка.') }}</p><p>{{ _('Логин или email администратора.') }}</p>{% endcall %}</div>
+</header>
+{% if flash %}<div class="flash" role="status">{{ _(flash) }}</div>{% endif %}
+{% if error %}<div class="error" role="alert">{{ _(error) }}</div>{% endif %}
+      <form method="post" action="/admin/login" data-submit-label="{{ _('Входим…') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="ui-field">
+          <label for="admin-login-identifier">{{ _('Почта или логин') }}</label>
+          <input id="admin-login-identifier" name="identifier" required autocomplete="username">
+        </div>
+        <div class="ui-field">
+          <label for="admin-login-password">{{ _('Пароль') }}</label>
+          <div class="password-field">
+            <input id="admin-login-password" type="password" name="password" required autocomplete="current-password">
+            <button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать пароль') }}">{{ _('Показать') }}</button>
+          </div>
+        </div>
+        <div class="ui-field">
+          <label for="admin-login-totp">{{ _('Код из приложения') }}</label>
+          <input id="admin-login-totp" class="auth-code-input" name="totp_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+          <span class="field-note">{{ _('Если включена дополнительная проверка.') }}</span>
+        </div>
+        <button type="submit">{{ _('Войти в консоль') }}</button>
+        {% if passkey_enabled %}{% from 'admin/_passkey_action.html' import action with context %}{{ action('login', _('Войти с passkey')) }}{% endif %}
+      </form>
+<p class="console-login-policy">{{ _('Каждый вход в консоль попадает в аудит. Для входа с passkey подтвердите PIN-кодом или биометрией.') if passkey_enabled else _('Каждый вход в консоль попадает в аудит.') }}</p>
+<fieldset disabled class="console-deferred console-deferred-policy"><legend>{{ _('Планируется') }}</legend><p>{{ _('Обязательная проверка для всех администраторов: код из приложения либо passkey с PIN-кодом или биометрией.') }}</p></fieldset>
+<footer class="auth-card-footer"><a href="/admin/setup">{{ _('Первичная настройка') }}</a></footer>
+{% endblock %}

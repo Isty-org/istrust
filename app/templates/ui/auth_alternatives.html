@@ -1,0 +1,11 @@
+
+{% if local_proof_only %}{% set providers = [] %}{% set esia_providers = [] %}{% endif %}
+{% if providers or esia_providers or (phone_registration_enabled and allow_registration) %}
+<details class="ui-help auth-more-methods"><summary>{{ _('Другие способы входа') }}</summary>
+  <nav class="auth-links" aria-label="{{ _('Другие способы входа') }}">
+    {% for provider in providers %}<a href="/api/v1/federation/{{ provider.id }}/{% if provider.provider_type == 'saml' %}saml/{% endif %}login?next={{ next | urlencode }}">{{ _('Войти через') }} {{ provider.name }}</a>{% endfor %}
+    {% for provider in esia_providers %}<a href="/api/v1/federation/{{ provider.id }}/esia/login?next={{ next | urlencode }}">{{ _('Войти через') }} {{ provider.name }}</a>{% endfor %}
+    {% if phone_registration_enabled and allow_registration %}<a href="/ui/register?legacy=1&amp;next={{ next | urlencode }}">{{ _('Другой способ регистрации') }}</a>{% endif %}
+  </nav>
+</details>
+{% endif %}

@@ -1,0 +1,9 @@
+
+{% set brand_url = '/admin/dashboard' if admin and admin.is_superuser else '/admin/clients' if admin else '/admin/login' %}
+{% if operator_console and not interface_logo %}
+  {% include "operator_private/interface/console-brand.html" %}
+{% else %}
+  <a class="brand" href="{{ brand_url }}">
+    {% if interface_logo %}<img class="interface-logo" src="{{ interface_logo }}" alt="{{ interface_name }}">{% else %}{{ interface_name }}{% endif %}
+  </a>
+{% endif %}

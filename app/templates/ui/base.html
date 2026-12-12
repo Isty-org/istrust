@@ -1,0 +1,55 @@
+
+
+
+{% set default_brand = not operator_console and interface_name == 'Istrust' and not interface_logo %}
+<!doctype html>
+<html lang="{{ current_locale(request) }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{% block title %}{{ _('{provider_name}') }}{% endblock %}</title>
+
+  <script src="/static/{{ 'regional-navigation.js' if operator_regional else 'ui-navigation.js' }}?v=2"></script>
+  {% block extra_head %}{% endblock %}
+  <link rel="stylesheet" href="/static/design-system.css?v=33">
+  {% if operator_console %}<link rel="stylesheet" href="/static/operator.css?v=1">{% endif %}
+  <link rel="stylesheet" href="/static/ui.css?v=2">
+  {% if default_brand %}
+  <link rel="icon" type="image/svg+xml" href="/static/istrust-mark.svg">
+  <link rel="stylesheet" href="/static/istrust.css?v=1">
+  {% endif %}
+  <script src="/static/interface.js?v=7" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main-content">{{ _('К содержимому') }}</a>
+  {% block shell_backdrop %}{% endblock %}
+  {% block shell_header %}
+  <header class="ui-shell-header">
+    {% include "ui/operator-brand.html" %}
+    {% block header_context %}{% if not user %}<span class="ui-shell-context">{{ _('Сервис авторизации') }}</span>{% endif %}{% endblock %}
+    {% if user %}
+      <nav class="ui-nav" aria-label="{{ _('Разделы аккаунта') }}">
+        <a href="/ui/profile" {% if request.url.path == '/ui/profile' %}aria-current="page"{% endif %}>{{ _('Профиль') }}</a>
+        <a href="/ui/security" {% if request.url.path.startswith('/ui/security') %}aria-current="page"{% endif %}>{{ _('Защита аккаунта') }}</a>
+        <a href="/ui/linked-identities" {% if request.url.path == '/ui/linked-identities' %}aria-current="page"{% endif %}>{{ _('Вход через сервисы') }}</a>
+        <a href="/ui/sessions" {% if request.url.path == '/ui/sessions' %}aria-current="page"{% endif %}>{{ _('Сохранённые входы') }}</a>
+        <a href="/ui/logout">{{ _('Выйти') }}</a>
+      </nav>
+    {% endif %}
+    <nav class="ui-locale-switch" aria-label="{{ _('Язык') }}">
+      <a href="{{ locale_url(request, 'ru') }}" lang="ru" hreflang="ru"{% if current_locale(request) == 'ru' %} aria-current="true"{% endif %}>{{ _('RU') }}</a>
+      <span aria-hidden="true"> · </span>
+      <a href="{{ locale_url(request, 'en') }}" lang="en" hreflang="en"{% if current_locale(request) == 'en' %} aria-current="true"{% endif %}>{{ _('EN') }}</a>
+    </nav>
+  </header>
+  {% endblock %}
+  <main id="main-content" class="{% block main_class %}ui-shell{% endblock %}" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+  {% block shell_footer %}<footer class="ui-footer">
+    {% if interface_mark %}<img class="provider-footer-logo" src="{{ interface_mark }}" alt="" width="56" height="32">{% endif %}
+    <span>{{ _('Страница сервиса авторизации') }}</span>
+  </footer>{% endblock %}
+</body>
+</html>

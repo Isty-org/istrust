@@ -1,0 +1,229 @@
+
+
+
+
+{% extends "admin/base.html" %}
+{% block content %}
+{{ admin_page_header(
+  _('Пользователи'),
+  '',
+  _('Что здесь можно делать'),
+  _('Изменение данных, блокировка и удаление требуют повторного подтверждения паролем или MFA. Удаление необратимо.'),
+  actions=[{'label':'Пригласить','disabled':true}]
+) }}
+
+{% if error %}<div class="error" role="alert">{{ _(error) }}</div>{% endif %}
+
+    <form method="get" action="/admin/users" class="user-search-form console-user-filters" role="search">
+      <label>
+        <span class="field-title">{{ _('Поиск') }}</span>
+        <input name="q" value="{{ search }}" placeholder="{{ _('email, username, телефон или ID') }}" autocomplete="off">
+      </label>
+      <label><span class="sr-only">{{ _('Сервис') }}</span><select name="client" aria-label="{{ _('Сервис') }}">
+        <option value="">{{ _('Все сервисы') }}</option>
+        {% for service_id, service_name in directory.services %}<option value="{{ service_id }}"{% if service_id == directory.client_id %} selected{% endif %}>{{ service_name }}</option>{% endfor %}
+      </select></label>
+      <label><span class="sr-only">{{ _('Статус') }}</span><select name="view" aria-label="{{ _('Статус') }}">
+        {% for key, title in [('all', _('Любой статус')), ('active', _('активен')), ('blocked', _('заблокирован'))] %}<option value="{{ key }}"{% if directory.view == key %} selected{% endif %}>{{ title }}</option>{% endfor %}
+      </select></label>
+      <label>
+        <span class="field-title">{{ _('На странице') }}</span>
+        <select name="page_size">
+          {% for size in [10, 25, 50, 100] %}
+            <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>{{ size }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit">{{ _('Найти') }}</button>
+      {% if search or directory.client_id or directory.view != 'all' %}<a class="button secondary" href="/admin/users">{{ _('Сбросить') }}</a>{% endif %}
+    </form>
+  <p class="field-note">{{ _('Найдено:') }} {{ total_users }} · {{ _('Поиск работает по email, логину, телефону и ID.') }}</p>
+
+<div class="console-user-layout{% if selected_user %} has-selection{% endif %}">
+<section class="admin-list-workspace">
+  <div class="console-table-panel table-scroller" role="region" tabindex="0" aria-label="{{ _('Список пользователей') }}">
+  <table class="console-user-table">
+    <thead><tr><th>{{ _('Пользователь') }}</th><th>{{ _('Сервисы') }}</th><th>{{ _('Защита') }}</th><th>{{ _('Вход') }} · UTC</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      {% set passkeys = passkeys_by_user.get(u.id, []) %}
+      {% set backup = backup_codes_by_user.get(u.id, {}) %}
+      <tr class="console-user-row{% if selected_user and selected_user.id == u.id %} is-selected{% endif %}">
+        <td><a class="console-row-link" href="{{ user_detail_urls[u.id] }}"{% if selected_user and selected_user.id == u.id %} aria-current="page"{% endif %} aria-label="{{ _('Открыть карточку') }}: {{ u.email or u.username or u.phone or u.id }}">
+          <span class="console-avatar" aria-hidden="true">{{ (u.username or u.email or u.phone or u.id)[:2] | upper }}</span>
+          <span><strong>{{ u.username or u.email or u.phone or _('Пользователь без контакта') }}</strong><span class="console-table-sub">{{ u.email or u.phone or u.id }}</span><span class="status-pill {{ 'ok' if u.is_active else 'off' }}">{{ _('активен') if u.is_active else _('заблокирован') }}</span></span>
+        </a></td>
+        <td>{{ memberships.get(u.id, []) | join(' · ') or '—' }}<span class="console-table-sub">{{ _('Суперадминистратор') if u.is_superuser else _('Администратор сервисов') if u.role == 'admin' else _('Пользователь') }}</span></td>
+        <td><div class="console-status-stack"><span class="status-pill {{ 'ok' if u.mfa_required else 'off' }}">MFA · {{ _('обязателен') if u.mfa_required else _('не обязателен') }}</span><span class="console-table-sub">{{ _('Ключи входа') }}: {{ passkeys | length }} · {{ _('Резервные коды') }}: {{ backup.get('remaining_count', 0) }}</span></div></td>
+        <td class="console-mono">{{ u.last_login_at.strftime('%d.%m.%Y %H:%M') if u.last_login_at else _('нет') }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4"><div class="cardless-note"><b>{{ _('Пользователи не найдены.') }}</b><p>{{ _('Измените поисковый запрос или очистите фильтр.') }}</p></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  {% if page_count > 1 %}
+    <nav class="pagination" aria-label="{{ _('Пагинация пользователей') }}">
+      {% if previous_url %}<a class="button secondary" href="{{ previous_url }}">{{ _('← Назад') }}</a>{% endif %}
+      {% for page_number in page_numbers %}
+        <a class="button {{ 'is-current' if page_number == page else 'secondary' }}" href="{{ page_urls[page_number] }}">{{ page_number }}</a>
+      {% endfor %}
+      {% if next_url %}<a class="button secondary" href="{{ next_url }}">{{ _('Вперёд →') }}</a>{% endif %}
+    </nav>
+  {% endif %}
+</section>
+{% if selected_user %}{% include 'admin/_user_summary.html' %}{% endif %}
+</div>
+
+{% if selected_user %}
+  {% set selected_passkeys = passkeys_by_user.get(selected_user.id, []) %}
+  {% set selected_backup = backup_codes_by_user.get(selected_user.id, {}) %}
+  {% set edit_email = edit_values['email'] if 'email' in edit_values else (selected_user.email or '') %}
+  {% set edit_username = edit_values['username'] if 'username' in edit_values else (selected_user.username or '') %}
+  {% set edit_phone = edit_values['phone'] if 'phone' in edit_values else (selected_user.phone or '') %}
+  {% set edit_account_level = edit_values['account_level'] if 'account_level' in edit_values else ('superadmin' if selected_user.is_superuser else selected_user.role) %}
+
+  <details class="technical-details console-user-editors" id="user-editor"{% if error or request.query_params.get('edit') == '1' %} open{% endif %}>
+  <summary>{{ _('Управление пользователем') }}</summary>
+  <section class="technical-details-body user-detail" id="user-detail">
+    <header class="user-detail-heading">
+      <div>
+        <h2>{{ _('Карточка пользователя') }}</h2>
+        <p class="page-lead">{{ _('ID:') }} <code>{{ selected_user.id }}</code></p>
+      </div>
+      <span class="status-pill {{ 'ok' if selected_user.is_active else 'off' }}">{{ _('активен') if selected_user.is_active else _('заблокирован') }}</span>
+    </header>
+
+    <dl class="details user-detail-grid">
+      {% if selected_user.provisioned_by_client or selected_user.provisioned_reference %}
+        <div><dt>{{ _('Создано клиентом') }}</dt><dd>{{ selected_user.provisioned_by_client or _('нет') }}</dd></div>
+        <div><dt>{{ _('Ссылка клиента') }}</dt><dd>{{ selected_user.provisioned_reference or _('нет') }}</dd></div>
+      {% endif %}
+      <div><dt>Email</dt><dd>{{ selected_user.email or _('нет') }}{% if selected_user.email_verified %} · {{ _('подтверждён') }}{% endif %}</dd></div>
+      <div><dt>{{ _('Телефон') }}</dt><dd>{{ selected_user.phone or _('нет') }}{% if selected_user.phone_verified %} · {{ _('подтверждён') }}{% endif %}</dd></div>
+      <div><dt>{{ _('Логин') }}</dt><dd>{{ selected_user.username or _('нет') }}</dd></div>
+      <div><dt>{{ _('Роль') }}</dt><dd>{{ _('Суперадминистратор') if selected_user.is_superuser else _('Администратор сервисов') if selected_user.role == 'admin' else _('Пользователь') }}</dd></div>
+      <div><dt>{{ _('Последний вход') }}</dt><dd>{{ selected_user.last_login_at or _('нет') }}</dd></div>
+      <div><dt>{{ _('Неудачные входы') }}</dt><dd>{{ selected_user.failed_login_count }}</dd></div>
+      <div><dt>{{ _('Создан') }}</dt><dd>{{ selected_user.created_at or _('нет') }}</dd></div>
+      <div><dt>MFA</dt><dd>{{ _('обязателен') if selected_user.mfa_required else _('не обязателен') }}</dd></div>
+    </dl>
+
+    <section class="user-management-section">
+      <h3>{{ _('Изменить учётную запись') }}</h3>
+      <form method="post" action="/admin/users/{{ selected_user.id }}/update" class="user-edit-form" data-submit-label="{{ _('Сохраняем…') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="q" value="{{ search }}">
+        <input type="hidden" name="page" value="{{ page }}">
+        <input type="hidden" name="page_size" value="{{ page_size }}">
+        <div class="form-grid compact">
+          <label>{{ _('Email') }}<input name="email" type="email" value="{{ edit_email }}" autocomplete="email"></label>
+          <label>{{ _('Логин') }}<input name="username" value="{{ edit_username }}" autocomplete="username"></label>
+          <label>{{ _('Телефон') }}<input name="phone" value="{{ edit_phone }}" autocomplete="tel"></label>
+          <label>{{ _('Уровень доступа') }}
+            <select name="account_level">
+              <option value="user" {% if edit_account_level == 'user' %}selected{% endif %}>{{ _('Пользователь') }}</option>
+              <option value="admin" {% if edit_account_level == 'admin' %}selected{% endif %}>{{ _('Администратор сервисов') }}</option>
+              <option value="superadmin" {% if edit_account_level == 'superadmin' %}selected{% endif %}>{{ _('Суперадминистратор') }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="reauth-fields">
+          <div class="ui-field"><label for="user-update-password">{{ _('Текущий пароль') }}</label><div class="password-field"><input id="user-update-password" name="current_password" type="password" autocomplete="current-password"><button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать текущий пароль') }}">{{ _('Показать') }}</button></div></div>
+          <div class="ui-field"><label for="user-update-mfa">{{ _('MFA-код') }}</label><input id="user-update-mfa" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></div>
+        </div>
+        <button type="submit">{{ _('Сохранить изменения') }}</button>
+      </form>
+    </section>
+
+    {% if selected_user.role == 'admin' and not selected_user.is_superuser %}
+    <section class="user-management-section">
+      <h3>{{ _('Сервисы администратора') }}</h3>
+      <p class="muted">{{ _('Администратор видит только отмеченные сервисы. Права OAuth, способы получения токенов и PKCE меняет только суперадминистратор.') }}</p>
+      <form method="post" action="/admin/users/{{ selected_user.id }}/client-access" class="user-edit-form" data-submit-label="{{ _('Сохраняем…') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-grid compact">
+          {% for client in available_clients %}
+          <label class="checkbox-field"><input type="checkbox" name="client_ids" value="{{ client.id }}" {% if client.id in assigned_client_ids %}checked{% endif %}> {{ client.name }} · <code>{{ client.client_id }}</code></label>
+          {% else %}
+          <p>{{ _('Подключённых сервисов пока нет. Создайте сервис, затем вернитесь сюда.') }}</p>
+          {% endfor %}
+        </div>
+        <div class="reauth-fields">
+          <div class="ui-field"><label for="access-update-password">{{ _('Текущий пароль') }}</label><input id="access-update-password" name="current_password" type="password" autocomplete="current-password"></div>
+          <div class="ui-field"><label for="access-update-mfa">{{ _('Или MFA-код') }}</label><input id="access-update-mfa" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></div>
+        </div>
+        <button type="submit">{{ _('Сохранить доступ к сервисам') }}</button>
+      </form>
+    </section>
+    {% endif %}
+
+    <section class="user-management-section">
+      <h3>{{ _('Состояние входа') }}</h3>
+      <p class="muted">{{ _('Блокировка запрещает вход и сохраняет историю пользователя.') }}</p>
+      <form method="post" action="/admin/users/{{ selected_user.id }}/toggle-active" class="user-action-form" data-submit-label="{{ _('Сохраняем…') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="q" value="{{ search }}">
+        <input type="hidden" name="page" value="{{ page }}">
+        <input type="hidden" name="page_size" value="{{ page_size }}">
+        <label class="checkbox-field"><input type="checkbox" name="confirm_action" value="on" required> {{ _('Подтверждаю изменение состояния') }}</label>
+        <div class="reauth-fields">
+          <div class="ui-field"><label for="user-toggle-password">{{ _('Текущий пароль') }}</label><div class="password-field"><input id="user-toggle-password" name="current_password" type="password" autocomplete="current-password"><button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать текущий пароль') }}">{{ _('Показать') }}</button></div></div>
+          <div class="ui-field"><label for="user-toggle-mfa">{{ _('MFA-код') }}</label><input id="user-toggle-mfa" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></div>
+        </div>
+        <button type="submit" class="{{ 'danger' if selected_user.is_active else '' }}">{{ _('Заблокировать вход') if selected_user.is_active else _('Разблокировать вход') }}</button>
+      </form>
+    </section>
+
+    <details class="technical-details danger-disclosure">
+      <summary>{{ _('Необратимое удаление') }}</summary>
+      <div class="technical-details-body">
+        <p class="error">{{ _('Физическое удаление необратимо и удаляет учётную запись вместе с доступными связанными данными.') }}</p>
+        <form method="post" action="/admin/users/{{ selected_user.id }}/delete" class="user-danger-zone" data-submit-label="{{ _('Удаляем…') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="q" value="{{ search }}">
+          <input type="hidden" name="page" value="{{ page }}">
+          <input type="hidden" name="page_size" value="{{ page_size }}">
+          <div class="ui-field"><label for="user-delete-confirmation">{{ _('Введите точный ID для подтверждения') }}</label><input id="user-delete-confirmation" name="delete_confirmation" required autocomplete="off" placeholder="{{ selected_user.id }}"></div>
+          <div class="reauth-fields">
+            <div class="ui-field"><label for="user-delete-password">{{ _('Текущий пароль') }}</label><div class="password-field"><input id="user-delete-password" name="current_password" type="password" autocomplete="current-password"><button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать текущий пароль') }}">{{ _('Показать') }}</button></div></div>
+            <div class="ui-field"><label for="user-delete-mfa">{{ _('MFA-код') }}</label><input id="user-delete-mfa" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></div>
+          </div>
+          <button type="submit" class="danger">{{ _('Удалить учётную запись навсегда') }}</button>
+        </form>
+      </div>
+    </details>
+
+    <details class="technical-details">
+      <summary>{{ _('Ключи входа и резервные коды') }}</summary>
+      <div class="technical-details-body">
+        {% for factor in selected_passkeys %}
+          {% set credential = factor.credential or {} %}
+          <div class="cardless-note">
+            <b>{{ factor.name }}</b>
+            <p>{{ _('Идентификатор ключа') }}: <code>{{ (factor.public_id or '')[:16] }}...</code>; AAGUID: <code>{{ credential.get('aaguid', '') }}</code>; {{ _('Транспорты') }}: {{ ', '.join(credential.get('transports') or []) }}; {{ _('Последнее использование') }}: {{ factor.last_used_at or _('нет') }}</p>
+            <form method="post" action="/admin/users/{{ selected_user.id }}/webauthn/{{ factor.id }}/revoke" class="inline-form" data-submit-label="{{ _('Отзываем…') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" placeholder="{{ _('MFA-код') }}">
+              <button type="submit" class="danger">{{ _('Отозвать ключ входа') }}</button>
+            </form>
+          </div>
+        {% else %}
+          <p class="muted">{{ _('Подтверждённых ключей входа нет.') }}</p>
+        {% endfor %}
+        <p>{{ _('Резервные коды: остаток') }} {{ selected_backup.get('remaining_count', 0) }}, {{ _('выпуск:') }} {{ selected_backup.get('last_generated_at') or _('нет') }}, {{ _('последнее использование:') }} {{ selected_backup.get('last_used_at') or _('нет') }}.</p>
+        {% if selected_backup.get('created') %}
+          <form method="post" action="/admin/users/{{ selected_user.id }}/backup-codes/revoke" class="inline-form" data-submit-label="{{ _('Отзываем…') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" placeholder="{{ _('MFA-код') }}">
+            <button type="submit" class="danger">{{ _('Отозвать резервные коды') }}</button>
+          </form>
+        {% endif %}
+      </div>
+    </details>
+  </section>
+  </details>
+{% endif %}
+{% endblock %}

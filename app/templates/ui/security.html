@@ -1,0 +1,30 @@
+
+
+{% extends "ui/account_base.html" %}
+{% from "ui/account_confirmation.html" import confirmation_gate with context %}
+{% block title %}{{ _('Защита') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block account_content %}
+<section class="ui-section">
+  <header class="ui-page-header"><p class="ui-eyebrow">{{ _('Аккаунт') }}</p><h1>{{ _('Защита') }}</h1></header>
+  {% if security_notice %}<p role="status" class="ui-status ui-status--success">{{ _(security_notice) }}</p>{% endif %}
+  {% if security_error %}<p role="alert" class="ui-status ui-status--danger">{{ _(security_error) }}</p>{% endif %}
+  <section class="ui-panel account-setup" aria-label="{{ _('Текущее состояние защиты') }}">
+    <div class="account-setup-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="48"/><circle class="account-setup-value" cx="60" cy="60" r="48" pathLength="{{ setup_total or 1 }}" stroke-dasharray="{{ setup_count }} {{ setup_total or 1 }}"/></svg><strong>{{ setup_count }}/{{ setup_total }}</strong></div>
+    <div><h2>{{ _('Настройка способов входа') }}</h2><p class="ui-muted">{{ _('Настроено {ready} из {total}.', ready=setup_count, total=setup_total) }}</p>{% if next_setup %}<a class="button" href="{{ next_setup.href }}">{{ _('Настроить') }}: {{ _(next_setup.name) }}</a>{% else %}<p>{{ _('Все доступные способы настроены.') }}</p>{% endif %}</div>
+  </section>
+  <article class="ui-panel account-list-panel"><h2 class="account-panel-heading">{{ _('Способы входа') }}</h2>
+    {% for method in account_methods %}<div class="account-method-row"><span class="account-method-icon">{{ auth_icon(method.icon) }}</span><div><strong>{{ _(method.name) }}</strong><p class="ui-muted">{% if method.icon == 'mail' %}{{ user.email or _('не указан') }}{% else %}{{ _('Настроено') if method.ready else _('Не настроено') }}{% endif %}</p></div><a class="button secondary" href="{{ method.href }}">{{ _('Управлять') if method.ready else _('Настроить') }}</a></div>{% endfor %}
+  </article>
+  <article class="ui-panel account-mfa-policy">
+    <form method="post" action="/ui/security/mfa-required" class="account-section-heading">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div><h2 id="mfa-policy-heading">{{ _('Второй шаг при каждом входе') }}</h2><p class="ui-muted" id="mfa-policy-description">{{ _('После кода или пароля спросим passkey либо код из приложения.') }}</p><p class="ui-hint">{{ _('Дополнительная проверка:') }} {{ _('включена') if user.mfa_required else _('не включена') }}</p></div>
+      <button type="submit" role="switch" class="account-mfa-switch" name="enabled" value="{{ 'no' if user.mfa_required else 'yes' }}" aria-checked="{{ 'true' if user.mfa_required else 'false' }}" aria-labelledby="mfa-policy-heading" aria-describedby="mfa-policy-description"{% if not user.mfa_required and not mfa_readiness.can_enable %} disabled{% endif %}></button>
+    </form>
+    {% if not user.mfa_required and not mfa_readiness.can_enable %}<p class="ui-hint">{{ _('Сначала настройте доступный второй способ входа.') }}</p>{% if mfa_readiness.setup_href %}<a class="button secondary" href="{{ mfa_readiness.setup_href }}">{{ _('Настроить') }}</a>{% endif %}{% endif %}
+    {% if mfa_readiness.admin %}<p class="ui-hint">{{ _('В консоль можно войти с passkey, подтверждённым PIN-кодом или биометрией, либо с паролем и требуемым кодом из приложения. Глобальное требование администратора действует независимо от этой настройки.') }}</p>{% endif %}
+    {{ confirmation_gate(return_to='/ui/security') }}
+  </article>
+  <div class="button-row"><a class="button secondary" href="/ui/linked-identities">{{ _('Внешние входы') }}</a><a class="button secondary" href="/ui/sessions">{{ _('Сеансы') }}</a></div>
+</section>
+{% endblock %}

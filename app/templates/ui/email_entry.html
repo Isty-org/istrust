@@ -1,0 +1,35 @@
+
+{% extends "ui/auth_base.html" %}
+{% block extra_head %}<link rel="stylesheet" href="/static/auth-transitions.css?v=1"><script src="/static/auth-transitions.js?v=1"></script>{% endblock %}
+{% block title %}{{ _('Вход') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block main_class %}ui-auth-shell ui-auth-landing{% endblock %}
+{% block content %}
+{% include "ui/service_catalog.html" %}
+<section class="ui-panel auth-panel">
+  {% include "ui/service_chip.html" %}
+  <header class="ui-page-header">
+    <h1>{{ _('Войдите, чтобы продолжить') if login_service else _('Вход в сервисы {operator_name}') }}</h1>
+    <p>{{ _('Один аккаунт для всех сервисов {operator_name}. Если аккаунта ещё нет, создадим его после подтверждения почты.') if allow_registration else _('Один аккаунт для всех сервисов {operator_name}. Подтвердите почту, чтобы войти.') }}</p>
+  </header>
+  {% if error %}<p id="entry-error" class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
+  <form method="post" action="/ui/login/email" class="ui-form" data-submit-label="{{ _('Отправляем код…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="context" value="{{ context }}">
+    <div class="ui-field"><label for="entry-email">{{ _('Почта') }}</label>
+      <input id="entry-email" type="email" name="email" required maxlength="320" autocomplete="email" placeholder="{{ _('name@company.ru') }}"{% if error %} aria-describedby="entry-error" aria-invalid="true"{% endif %}></div>
+    <button type="submit">{{ _('Получить код') }} <span aria-hidden="true">→</span></button>
+  </form>
+  {% if 'password' in enabled_methods or 'webauthn_passkeys_adapter' in enabled_methods %}
+  <div class="auth-alternative-group">
+    <p class="auth-divider">{{ _('или') }}</p>
+    <nav class="auth-method-grid" aria-label="{{ _('Другие способы входа') }}">
+      {% if 'webauthn_passkeys_adapter' in enabled_methods %}{{ auth_method('passkey', '/ui/login?method=passkey&context=' ~ (context | urlencode), _('Passkey')) }}{% endif %}
+      {% if 'password' in enabled_methods %}{{ auth_method('password', '/ui/login?method=password&context=' ~ (context | urlencode), _('Пароль')) }}{% endif %}
+    </nav>
+  </div>
+  {% endif %}
+  {% if 'magic_link' in enabled_methods %}<a class="auth-link-login" href="/ui/magic-request?next={{ next | urlencode }}">{{ _('Войти по ссылке') }}</a>{% endif %}
+  {% include "ui/auth_alternatives.html" %}
+  <div class="auth-address-row"><a href="/ui/recovery?next={{ next | urlencode }}">{{ _('Нет доступа к почте?') }}</a></div>
+</section>
+{% endblock %}

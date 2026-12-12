@@ -1,0 +1,145 @@
+name: istrust-local
+
+x-runtime: &runtime
+  image: ${COMPOSE_PROJECT_NAME:-istrust-local}-app:local
+  pull_policy: never
+
+x-auth-env: &auth-env
+  AUTH_OPERATOR_PROFILE: core
+  ENVIRONMENT: development
+  PUBLIC_BASE_URL: http://localhost:${AUTH_PORT:-8080}
+  AUTH_TRUSTED_HOSTS: localhost,127.0.0.1
+  DEFAULT_LOCALE: en
+  REQUIRE_EMAIL_VERIFICATION: "true"
+  JWT_PRIVATE_KEY_FILE: /data/keys/issuer.pem
+  ALLOW_WEB_ADMIN_SETUP: "false"
+  RATE_LIMIT_BACKEND: redis
+  REDIS_URL: redis://redis:6379/0
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_TLS_MODE: none
+  SMTP_FROM: accounts@example.test
+  RP_ORIGIN: http://127.0.0.1:${RP_PORT:-8081}
+  MAILPIT_ORIGIN: http://mailpit.localhost:${MAILPIT_PORT:-8025}
+
+services:
+  prepare:
+    <<: *runtime
+    build: .
+    user: root
+    network_mode: none
+    command: ["python", "/quickstart/local.py", "prepare"]
+    healthcheck: {disable: true}
+    volumes:
+      - ./quickstart:/quickstart:ro
+      - auth_settings:/config
+      - pg_credential:/pg-secret
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: auth
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD_FILE: /pg-secret/password
+    depends_on:
+      prepare: {condition: service_completed_successfully}
+    volumes:
+      - pg_credential:/pg-secret:ro
+      - database:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "auth", "-d", "auth"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
+    networks: [backend]
+
+  initialize:
+    <<: *runtime
+    environment: *auth-env
+    command: ["python", "/quickstart/local.py", "init"]
+    networks: [backend]
+    volumes:
+      - ./quickstart:/quickstart:ro
+      - auth_settings:/config:ro
+      - signing:/data
+    healthcheck: {disable: true}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  auth:
+    <<: *runtime
+    environment: *auth-env
+    command: ["python", "/quickstart/local.py", "web"]
+    ports: ["127.0.0.1:${AUTH_PORT:-8080}:8080"]
+    networks: [frontend, backend]
+    volumes:
+      - ./quickstart:/quickstart:ro
+      - auth_settings:/config:ro
+      - signing:/data
+    depends_on:
+      initialize: {condition: service_completed_successfully}
+      mailpit: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/ready', timeout=3).close()"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  worker:
+    <<: *runtime
+    environment: *auth-env
+    command: ["python", "/quickstart/local.py", "worker"]
+    networks: [backend]
+    volumes:
+      - ./quickstart:/quickstart:ro
+      - auth_settings:/config:ro
+      - signing:/data
+    depends_on:
+      auth: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "/quickstart/local.py", "worker-health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  demo:
+    <<: *runtime
+    command: ["uvicorn", "rp:app", "--app-dir", "/quickstart", "--host", "0.0.0.0", "--port", "8081", "--no-access-log"]
+    environment:
+      ISSUER: http://localhost:${AUTH_PORT:-8080}
+      RP_ORIGIN: http://127.0.0.1:${RP_PORT:-8081}
+    ports: ["127.0.0.1:${RP_PORT:-8081}:8081"]
+    networks: [frontend]
+    volumes: [./quickstart:/quickstart:ro]
+    depends_on:
+      auth: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8081/health', timeout=3).close()"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+networks:
+  frontend: {}
+  backend: {}
+
+volumes:
+  auth_settings: {}
+  pg_credential: {}
+  database: {}
+  signing: {}

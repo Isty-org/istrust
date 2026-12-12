@@ -1,0 +1,43 @@
+
+
+{% extends "ui/account_base.html" %}
+{% from "ui/account_confirmation.html" import confirmation_gate with context %}
+{% block title %}{{ _('Код из приложения') }} — {{ _('{provider_name}') }}{% endblock %}
+{% macro confirmation_form(factor_id, caption='', backup_expected=false) -%}
+<form method="post" action="/ui/security/totp/confirm" class="ui-form totp-code-form" data-submit-label="{{ _('Проверяем код...') }}"{% if error %} aria-describedby="totp-form-error"{% endif %}>
+  <div class="totp-step-heading"><span class="totp-step-number" aria-hidden="true">2</span><h2>{{ _('Введите код из приложения') }}</h2></div>
+  <p class="ui-muted">{% if caption %}{{ _('В приложении появится строка «{account}». Введите код, который она показывает сейчас.').format(account=caption) }}{% else %}{{ _('Введите актуальный код из настроенного приложения.') }}{% endif %}</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="factor_id" value="{{ factor_id }}">
+  <label for="totp-setup-code" class="sr-only">{{ _('Код из приложения') }}</label><input id="totp-setup-code" class="auth-code-input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code">
+  <button type="submit">{{ _('Включить и создать резервные коды') if backup_expected else _('Включить код из приложения') }}</button><p class="ui-muted totp-once-note">{{ _('Ключ показываем один раз. Если закроете страницу, настройка начнётся заново.') }}</p>
+</form>
+{%- endmacro %}
+{% block account_content %}
+<section class="ui-section">
+  <header class="ui-page-header"><h1>{{ _('Код из приложения') }}</h1><p class="ui-muted">{{ _('Шестизначный код меняется каждые 30 секунд. Подойдёт любое приложение: Яндекс Ключ, Google Authenticator, 1Password, Bitwarden.') }}</p></header>
+  {% if error %}<p id="totp-form-error" class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
+  {% if setup %}
+  <article class="ui-panel account-totp-setup secret-panel">
+    <div class="totp-provisioning"><div class="totp-step-heading"><span class="totp-step-number" aria-hidden="true">1</span><h2>{{ _('Отсканируйте QR-код') }}</h2></div>
+      {% if setup.qr %}<div class="totp-qr" role="img" aria-label="{{ _('QR-код для приложения-аутентификатора') }}">{{ setup.qr }}</div>{% else %}<p role="status" class="ui-note">{{ _('QR-код не удалось создать. Введите ключ вручную.') }}</p>{% endif %}
+      <p class="ui-muted">{{ _('Не сканируется? Введите ключ вручную:') }}</p>
+      <div class="totp-manual-key"><code id="totp-secret" class="secret-value" aria-label="{{ _('Секрет для настройки') }}">{{ setup.secret }}</code><button type="button" class="secondary totp-copy-button" hidden data-copy-target="totp-secret" data-copy-status="totp-copy-status" data-copy-success="{{ _('Ключ скопирован.') }}" data-copy-error="{{ _('Не удалось скопировать ключ. Выделите его вручную.') }}" aria-label="{{ _('Скопировать ключ') }}">{{ auth_icon('copy') }}{{ _('Скопировать') }}</button></div>
+      <p id="totp-copy-status" class="ui-hint totp-copy-status" role="status"></p>
+      <details class="ui-help"><summary>{{ _('Техническая строка для приложения') }}</summary><p class="secret-value">{{ setup.provisioning_uri }}</p></details>
+    </div>
+    {{ confirmation_form(setup.factor_id, setup.account_caption, setup.backup_expected) }}
+  </article>
+  {% elif pending_factor_id %}<article class="ui-panel totp-resume">{{ confirmation_form(pending_factor_id) }}</article>
+  {% endif %}
+  {% if backup_codes %}{% set issued_codes = backup_codes %}{% include "ui/issued_backup_codes.html" %}{% endif %}
+  <article class="ui-panel"><h2>{{ _('Настроенные факторы') }}</h2>
+    {% for factor in factors %}<details class="ui-help"><summary>{{ _(factor.name) }} · {{ _('включён') if factor.confirmed else _('ожидает подтверждения') }}</summary>
+      {% if not factor.confirmed %}<a class="button secondary" href="/ui/security/totp?confirm={{ factor.id }}#totp-setup-code">{{ _('Введите код из приложения') }}</a>{% endif %}
+      <form method="post" action="/ui/security/totp/revoke" class="ui-form" data-submit-label="{{ _('Отключаем...') }}"{% if error %} aria-describedby="totp-form-error"{% endif %}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="factor_id" value="{{ factor.id }}">{{ confirmation_gate() }}<button type="submit" class="danger">{{ _('Отключить') }}</button>
+      </form></details>
+    {% else %}<p class="ui-note">{{ _('Код из приложения ещё не настроен.') }}</p>{% endfor %}
+    {% if not setup %}<form method="post" action="/ui/security/totp/setup" data-submit-label="{{ _('Готовим настройку...') }}"{% if error %} aria-describedby="totp-form-error"{% endif %}><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">{{ _('Начать настройку') }}</button></form>{% endif %}
+  </article>
+</section>
+{% endblock %}

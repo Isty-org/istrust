@@ -1,0 +1,40 @@
+
+
+{% extends "admin/auth_base.html" %}
+{% block title %}{{ _('Первичная настройка') }}{% endblock %}
+{% block header_context %}<span class="console-mono">{{ _('Первый запуск') }}</span>{% endblock %}
+{% block card_class %}console-setup-card{% endblock %}
+{% block heading_id %}setup-title{% endblock %}
+{% block content %}
+<aside class="console-setup-intro"><p class="console-mono">{{ _('Первоначальная настройка') }}</p><h2>{{ _('Запустим {provider_name}') }}</h2><ol class="console-setup-steps"><li><span aria-hidden="true">1</span><div><strong>{{ _('Администратор') }}</strong><p>{{ _('Почта и пароль первого владельца') }}</p></div></li><li><span aria-hidden="true">2</span><div><strong>{{ _('Защита входа') }}</strong><p>{{ _('Настройте способы подтверждения в своём аккаунте.') }}</p></div></li><li><span aria-hidden="true">3</span><div><strong>{{ _('Первый сервис') }}</strong><p>{{ _('Куда люди будут входить') }}</p></div></li></ol><p>{{ _('Только при первом запуске сервиса. После создания администратора страница закрывается.') }}</p></aside>
+<div class="console-setup-content"><p class="page-header-kicker">{{ _('Первый запуск') }}</p><h1 id="setup-title">{{ _('Создайте администратора') }}</h1>
+{% if error %}<div class="error" role="alert">{{ _(error) }}</div>{% endif %}
+      <form method="post" action="/admin/setup" data-submit-label="{{ _('Создаём…') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {% if setup_token_required %}
+          <div class="ui-field">
+            <label for="admin-setup-token">Setup-token</label>
+            <input id="admin-setup-token" type="password" name="setup_token" required autocomplete="off">
+            <span class="field-note">{{ _('Одноразовый токен из переменной') }} <code>ADMIN_SETUP_TOKEN</code>.</span>
+          </div>
+        {% endif %}
+        <div class="ui-field">
+          <label for="admin-setup-email">Email</label>
+          <input id="admin-setup-email" type="email" name="email" required autocomplete="email">
+        </div>
+        <div class="ui-field">
+          <label for="admin-setup-username">{{ _('Логин') }}</label>
+          <input id="admin-setup-username" name="username" value="admin" autocomplete="username">
+        </div>
+        <div class="ui-field">
+          <label for="admin-setup-password">{{ _('Пароль') }}</label>
+          <div class="password-field">
+            <input id="admin-setup-password" type="password" name="password" required autocomplete="new-password">
+            <button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать пароль') }}">{{ _('Показать') }}</button>
+          </div>
+          <span class="field-note">{{ _('Минимальная длина задаётся настройкой') }} <code>PASSWORD_MIN_LENGTH</code>.</span>
+        </div>
+        <button type="submit">{{ _('Создать администратора') }}</button>
+      </form>
+<footer class="auth-card-footer"><a href="/admin/login">{{ _('Вернуться ко входу') }}</a></footer></div>
+{% endblock %}

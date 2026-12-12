@@ -1,0 +1,379 @@
+
+
+
+{% set title = _(title) if title else title %}
+{% set flash = _(flash) if flash else flash %}
+{% extends "admin/base.html" %}
+{% block head_extra %}<script src="/static/admin-providers.js?v=5" defer></script>{% endblock %}
+{% block content %}
+{% set editor = request.query_params.get('editor', 'saved-providers') %}
+{% if editor not in ['oidc', 'esia', 'saml', 'json', 'saved-providers'] %}{% set editor = 'saved-providers' %}{% endif %}
+{% import "admin/_components.html" as c with context %}
+{% import "admin/_help.html" as ui with context %}
+{{ c.page_header(
+  'Внешние входы',
+  'Подключите сервис, через который человек сможет войти: социальный вход, корпоративный IdP, SAML или Госуслуги.',
+  'Что такое внешний вход',
+  '{provider_name} отправляет пользователя во внешний сервис, принимает ответ и связывает внешний профиль с локальной учётной записью.'
+) }}
+<section class="console-provider-choices">
+  <h2 class="console-mono">{{ _('Подключить') }}</h2>
+  <div class="choice-grid">
+    <a class="choice-card console-provider-choice" href="/admin/providers?editor=oidc#oidc"><span class="console-provider-tile" aria-hidden="true">OIDC</span><h3>{{ _('Социальный или OIDC-вход') }}</h3><p>{{ _('Yandex ID, VK ID, корпоративный OIDC или похожий сервис.') }}</p><strong>{{ _('Открыть OIDC-мастер') }}</strong></a>
+    <a class="choice-card console-provider-choice" href="/admin/providers?editor=esia#esia"><span class="console-provider-tile" aria-hidden="true">ESIA</span><h3>{{ _('Госуслуги') }}</h3><p>{{ _('ЕСИА требует заявки, контуров, сертификатов и проверки перед публикацией.') }}</p><strong>{{ _('Открыть мастер ЕСИА') }}</strong></a>
+    <a class="choice-card console-provider-choice" href="/admin/providers?editor=saml#saml"><span class="console-provider-tile" aria-hidden="true">SAML</span><h3>{{ _('Корпоративный SAML') }}</h3><p>{{ _('Для IdP с metadata, entityID, SSO URL и сертификатами.') }}</p><strong>{{ _('Открыть SAML-мастер') }}</strong></a>
+    <a class="choice-card console-provider-choice" href="/admin/providers?editor=json#json"><span class="console-provider-tile" aria-hidden="true">{ }</span><h3>{{ _('Нестандартный случай') }}</h3><p>{{ _('JSON-режим для инженера и миграции готовой конфигурации.') }}</p><strong>{{ _('Открыть экспертный режим') }}</strong></a>
+  </div>
+</section>
+<section class="card warning" role="note">
+  <p><b>OIDC/OAuth2:</b> {{ _('callback появится как') }} <code>{{ settings.public_base_url }}/api/v1/federation/&lt;PROVIDER_ID&gt;/callback</code>. {{ _('Для SAML после сохранения используйте ACS и SP metadata из таблицы ниже.') }}</p>
+</section>
+<div data-tabs-root>
+<nav class="tabs console-provider-tabs" aria-label="{{ _('Разделы внешнего входа') }}" data-tabs-list>
+{% for id, label in [('saved-providers', _('Подключённые')), ('oidc', _('OIDC и OAuth2')), ('esia', _('ЕСИА')), ('saml', 'SAML'), ('json', _('JSON-режим'))] %}
+<a class="tab-button{% if editor == id %} is-active{% endif %}" href="/admin/providers?editor={{ id }}#{{ id }}" data-tab-target="{{ id }}" id="{{ id }}-tab" aria-controls="{{ id }}"{% if editor == id %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>
+
+<section class="card no-code-builder{% if editor == 'oidc' %} is-active{% endif %}" id="oidc" data-tab-panel{% if editor != 'oidc' %} hidden{% endif %}>
+  <div class="section-heading-row">
+    <h2 class="section-heading">{{ _('No-code конструктор OIDC/OAuth2') }}</h2>
+    {% call ui.help('Как работает конструктор') %}
+      <strong>{{ _('Проверяйте найденные параметры') }}</strong>
+      <p>{{ _('Выберите шаблон, загрузите discovery metadata, проверьте endpoint-ы и claims. {provider_name} соберёт конфигурацию без ручного JSON.') }}</p>
+      <p>{{ _('Во внешнем кабинете создайте OAuth/OIDC-приложение, добавьте callback {provider_name} и получите client ID и секрет.') }}</p>
+    {% endcall %}
+  </div>
+  <div class="split-lab">
+    <div><h3>{{ _('Здесь') }}</h3><p>{{ _('Выберите шаблон, вставьте данные приложения, проверьте metadata и claims, затем включите публикацию.') }}</p></div>
+    <div><h3>{{ _('Во внешнем кабинете') }}</h3><p>{{ _('Создайте OAuth/OIDC-приложение, вставьте callback {provider_name} и заберите client id/secret.') }}</p></div>
+  </div>
+  <div class="wizard-status" id="provider-wizard-status" aria-live="polite"></div>
+  <form method="post" action="/admin/providers/wizard" class="provider-wizard" id="provider-wizard-form" data-submit-label="{{ _('Создаём…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <datalist id="provider-claim-options"></datalist>
+    <section class="wizard-step">
+      <h3>{{ _('1. Шаблон') }}</h3>
+      <label><span class="field-title">{{ _('Шаблон провайдера') }}</span><select name="template"><option value="yandex">Yandex ID</option><option value="vk">VK ID</option><option value="corporate_oidc">{{ _('Корпоративный OIDC') }}</option><option value="custom_oauth2">{{ _('Произвольный OAuth2') }}</option></select></label>
+      <div class="form-grid compact">
+        <label><span class="field-title">{{ _('Название') }}</span><input name="name" required value="Yandex ID"></label>
+        <label><span class="field-title">Client ID</span><input name="client_id" required placeholder="{{ _('ID приложения') }}"></label>
+        <label><span class="field-title">{{ _('Ссылка на секрет') }}</span><input name="secret_ref" autocomplete="off" placeholder="env:YANDEX_CLIENT_SECRET"></label>
+        <label><span class="field-title">{{ _('Секрет провайдера') }}</span><input type="password" name="secret" autocomplete="new-password" placeholder="client_secret"></label>
+        <label><span class="field-title">Token auth method</span>
+          <select name="token_auth_method">
+            <option value="client_secret_post">client_secret_post</option>
+            <option value="client_secret_basic">client_secret_basic</option>
+            <option value="none">none</option>
+          </select>
+        </label>
+      </div>
+    </section>
+    <section class="wizard-step">
+      <h3>{{ _('2. Metadata и endpoint-ы') }}</h3>
+      <div class="form-grid compact">
+        <label><span class="field-title">Issuer</span><input name="issuer" placeholder="https://idp.example.ru"></label>
+        <label><span class="field-title">Discovery metadata</span><input name="discovery_url" placeholder="https://idp.example.ru/.well-known/openid-configuration"></label>
+        <label><span class="field-title">Allowed endpoint hosts</span><textarea name="allowed_endpoint_hosts" rows="3" placeholder="idp.example.ru"></textarea></label>
+        <label><span class="field-title">Scopes</span><input name="scopes" value="login:info login:email login:avatar"></label>
+      </div>
+      <div class="button-row">
+        <button type="button" id="load-discovery-button" hidden>{{ _('Загрузить discovery и проверить JWKS') }}</button>
+      </div>
+      <div class="endpoint-preview" id="endpoint-preview">
+        <label><b>Authorization</b><input name="authorization_endpoint" data-preview-field="authorization_endpoint" placeholder="https://idp.example.ru/oauth/authorize"></label>
+        <label><b>Token</b><input name="token_endpoint" data-preview-field="token_endpoint" placeholder="https://idp.example.ru/oauth/token"></label>
+        <label><b>Userinfo</b><input name="userinfo_endpoint" data-preview-field="userinfo_endpoint" placeholder="https://idp.example.ru/userinfo"></label>
+        <label><b>JWKS</b><input name="jwks_uri" data-preview-field="jwks_uri" placeholder="https://idp.example.ru/jwks"></label>
+      </div>
+      <input type="hidden" name="scope_separator" value=" ">
+      <label><span class="field-title">Redirect URI</span><input name="redirect_uri" placeholder="{{ settings.public_base_url }}/api/v1/federation/&lt;ID&gt;/callback"></label>
+    </section>
+    <section class="wizard-step">
+      <h3>3. Claims</h3>
+      <div class="claim-source">
+        <label><span class="field-title">{{ _('Временный access token для проверки userinfo') }}</span><input type="password" name="preview_access_token" autocomplete="off"></label>
+        <label><span class="field-title">Userinfo auth scheme</span><input name="userinfo_auth_scheme" value="Bearer"></label>
+        <button type="button" id="load-userinfo-button" hidden>{{ _('Проверить userinfo и найти claims') }}</button>
+      </div>
+      <div class="claim-grid">
+        <label>{{ _('Внешний идентификатор') }}<input name="claim_external_id" list="provider-claim-options" value="id"></label>
+        <label>Email<input name="claim_email" list="provider-claim-options" value="default_email"></label>
+        <label>{{ _('Email подтверждён') }}<input name="claim_email_verified" list="provider-claim-options" value=""></label>
+        <label>{{ _('Телефон') }}<input name="claim_phone" list="provider-claim-options" value=""></label>
+        <label>{{ _('Телефон подтверждён') }}<input name="claim_phone_verified" list="provider-claim-options" value=""></label>
+        <label>{{ _('Логин') }}<input name="claim_username" list="provider-claim-options" value="login"></label>
+        <label>{{ _('Имя') }}<input name="claim_name" list="provider-claim-options" value="real_name"></label>
+        <label>{{ _('Аватар') }}<input name="claim_picture" list="provider-claim-options" value="default_avatar_id"></label>
+      </div>
+      <pre class="code-block userinfo-preview" id="userinfo-preview"><code>{{ _('Claims ещё не загружены') }}</code></pre>
+    </section>
+    <section class="wizard-step">
+      <h3>{{ _('4. Политика и публикация') }}</h3>
+      <div class="form-grid compact">
+        <label><span class="field-title">ACR values</span><input name="acr_values" placeholder="urn:mace:incommon:iap:silver"></label>
+        <label><span class="field-title">Prompt</span><input name="prompt" placeholder="login consent"></label>
+      </div>
+      <label class="inline"><input type="checkbox" name="fetch_userinfo" checked> <span class="field-title">{{ _('Запрашивать userinfo') }}</span></label>
+      <label class="inline"><input type="checkbox" name="auto_link_verified_email"> <span class="field-title">{{ _('Автопривязка по подтверждённому email') }}</span></label>
+      <label class="inline"><input type="checkbox" name="trust_email"> <span class="field-title">{{ _('Доверять email') }}</span></label>
+      <label class="inline"><input type="checkbox" name="trust_phone"> <span class="field-title">{{ _('Доверять телефону') }}</span></label>
+      <label class="inline"><input type="checkbox" name="enabled"> <span class="field-title">{{ _('Включить после сохранения') }}</span></label>
+      <label class="inline"><input type="checkbox" name="published"> <span class="field-title">{{ _('Показывать пользователям') }}</span></label>
+      <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+      <button type="submit">{{ _('Создать провайдера') }}</button>
+    </section>
+  </form>
+</section>
+<section class="card{% if editor == 'esia' %} is-active{% endif %}" id="esia" data-tab-panel{% if editor != 'esia' %} hidden{% endif %}>
+  <div class="section-heading-row">
+    <h2 class="section-heading">{{ _('Мастер ЕСИА') }}</h2>
+    {% call ui.help('Подключение Госуслуг') %}
+      <strong>{{ _('Тестовый контур нельзя публиковать') }}</strong>
+      <p>{{ _('ЕСИА требует регистрации ИС, согласованных адресов возврата, сертификатов, тестового контура и отдельного промышленного допуска.') }}</p>
+      <p>{{ _('Публикуйте провайдера только в production после успешной проверки и заполнения паспорта подключения. Закрытый ключ храните по ссылке на файл, HSM или в хранилище секретов.') }}</p>
+    {% endcall %}
+  </div>
+  <p class="page-lead">{{ _('Создайте технический профиль только после получения параметров на технологическом портале ЕСИА. Закрытый ключ указывается ссылкой на файл, HSM или хранилище секретов, а не вставляется в БД.') }}</p>
+  <ol class="saml-flow" aria-label="{{ _('Порядок подключения ЕСИА') }}">
+    <li><span>1</span><strong>{{ _('Организация и заявка') }}</strong><small>{{ _('Зафиксируйте владельца ИС, основание подключения и номер заявки.') }}</small></li>
+    <li><span>2</span><strong>{{ _('Контур и сертификаты') }}</strong><small>{{ _('Разделите тестовые и промышленные ключи, redirect URI и endpoint-ы.') }}</small></li>
+    <li><span>3</span><strong>{{ _('Минимум данных') }}</strong><small>{{ _('Сохраняйте только стабильный идентификатор и нужные контакты.') }}</small></li>
+    <li><span>4</span><strong>{{ _('Проверка и публикация') }}</strong><small>{{ _('Сначала проверка metadata и тестовый вход, затем промышленное включение.') }}</small></li>
+  </ol>
+  <form method="post" action="/admin/providers/esia-wizard" class="saml-wizard" data-submit-label="{{ _('Создаём…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <section class="wizard-step">
+      <h3>{{ _('1. Паспорт подключения') }}</h3>
+      <div class="form-grid compact">
+        <label><span class="field-title">{{ _('Название') }}</span><input name="name" required value="{{ _('ЕСИА') }}"></label>
+        <label><span class="field-title">{{ _('Профиль') }}</span>
+          <select name="protocol">
+            <option value="esia_oidc">{{ _('ЕСИА OIDC') }}</option>
+            <option value="esia_saml">{{ _('ЕСИА SAML') }}</option>
+          </select>
+        </label>
+        <label><span class="field-title">{{ _('Контур') }}</span>
+          <select name="environment">
+            <option value="test">{{ _('тестовый') }}</option>
+            <option value="production">{{ _('промышленный') }}</option>
+          </select>
+        </label>
+        <label><span class="field-title">{{ _('Версия документации ЕСИА') }}</span><input name="esia_doc_version" placeholder="{{ _('версия регламента или дата') }}"></label>
+      </div>
+      <label><span class="field-title">{{ _('Основание подключения') }}</span><input name="connection_basis" placeholder="{{ _('договор, полномочие или иной документ') }}"></label>
+      <label><span class="field-title">{{ _('Номер или ссылка заявки') }}</span><input name="application_ref" placeholder="{{ _('заявка на технологическом портале') }}"></label>
+      <label><span class="field-title">{{ _('Цель обработки ПДн') }}</span><input name="personal_data_purpose" placeholder="{{ _('аутентификация пользователя и ведение связи с учётной записью') }}"></label>
+      <div class="form-grid compact">
+        <label><span class="field-title">{{ _('Срок хранения связи') }}</span><input name="personal_data_retention" placeholder="{{ _('до отзыва связи пользователем или окончания договора') }}"></label>
+        <label><span class="field-title">{{ _('Уведомление РКН') }}</span><input name="rkn_notice_ref" placeholder="{{ _('номер/ссылка уведомления или обоснование неприменимости') }}"></label>
+      </div>
+      <label><span class="field-title">{{ _('Процедура запроса субъекта') }}</span><input name="data_subject_request_procedure" placeholder="{{ _('регламент удаления связи и ответа субъекту ПДн') }}"></label>
+      <div class="form-grid compact">
+        <label><span class="field-title">{{ _('OID организации') }}</span><input name="org_oid"></label>
+        <label><span class="field-title">{{ _('Подразделение') }}</span><input name="department"></label>
+      </div>
+    </section>
+    <section class="wizard-step">
+      <h3>{{ _('2. Endpoint-ы и идентификаторы') }}</h3>
+      <div class="form-grid compact">
+        <label><span class="field-title">Client ID</span><input name="client_id"></label>
+        <label><span class="field-title">{{ _('Мнемоника ИС') }}</span><input name="system_mnemonic"></label>
+        <label><span class="field-title">Issuer / entityID</span><input name="issuer" placeholder="https://esia-portal..."></label>
+        <label><span class="field-title">Redirect URI</span><input name="redirect_uri" placeholder="{{ settings.public_base_url }}/api/v1/federation/&lt;ID&gt;/esia/callback"></label>
+        <label><span class="field-title">Authorization endpoint</span><input name="authorization_endpoint"></label>
+        <label><span class="field-title">Token endpoint</span><input name="token_endpoint"></label>
+        <label><span class="field-title">Userinfo endpoint</span><input name="userinfo_endpoint"></label>
+        <label><span class="field-title">JWKS URI</span><input name="jwks_uri"></label>
+        <label><span class="field-title">SAML SSO URL</span><input name="saml_sso_url"></label>
+      </div>
+      <label><span class="field-title">{{ _('Сертификаты IdP X.509 для SAML') }}</span><textarea name="idp_x509_certificates" rows="5"></textarea></label>
+    </section>
+    <section class="wizard-step">
+      <h3>{{ _('3. Сертификаты и данные') }}</h3>
+      <div class="form-grid compact">
+      <label><span class="field-title">{{ _('Ссылка на сертификат') }}</span><input name="certificate_ref" placeholder="{{ _('vault://esia/test/cert или /etc/istrust/esia/test.crt') }}"></label>
+      <label><span class="field-title">{{ _('Ссылка на закрытый ключ') }}</span><input name="private_key_ref" placeholder="vault://esia/test/private-key"></label>
+      <label><span class="field-title">{{ _('Алгоритм подписи') }}</span><input name="signature_algorithm" value="RS256"></label>
+      <label><span class="field-title">{{ _('Алгоритм digest') }}</span><input name="digest_algorithm" value="SHA-256"></label>
+      </div>
+      <div class="form-grid compact">
+        <label><span class="field-title">Scopes</span><input name="scopes" value="openid"></label>
+        <label><span class="field-title">{{ _('Запрашиваемые claims') }}</span><input name="requested_claims" placeholder="email phone_number"></label>
+        <label><span class="field-title">{{ _('Допустимые уровни достоверности') }}</span><input name="allowed_assurance_levels" placeholder="confirmed verified"></label>
+      </div>
+      <div class="claim-grid">
+        <label>{{ _('Внешний идентификатор') }}<input name="claim_external_id" value="sub"></label>
+        <label>Email<input name="claim_email" value="email"></label>
+        <label>{{ _('Email подтверждён') }}<input name="claim_email_verified" value="email_verified"></label>
+        <label>{{ _('Телефон') }}<input name="claim_phone" value="phone_number"></label>
+        <label>{{ _('Телефон подтверждён') }}<input name="claim_phone_verified" value="phone_number_verified"></label>
+      </div>
+    </section>
+    <section class="wizard-step">
+      <h3>{{ _('4. Включение') }}</h3>
+      <label class="inline"><input type="checkbox" name="enabled"> <span class="field-title">{{ _('Включить после сохранения') }}</span></label>
+      <label class="inline"><input type="checkbox" name="published"> <span class="field-title">{{ _('Показывать пользователям после проверки') }}</span></label>
+      <p class="field-note">{{ _('Опубликованный ЕСИА-провайдер должен быть в production, иметь успешную проверку и полный паспорт подключения. Тестовый контур не публикуется.') }}</p>
+      <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+      <button type="submit">{{ _('Создать ЕСИА-провайдера') }}</button>
+    </section>
+  </form>
+</section>
+<section class="card{% if editor == 'saml' %} is-active{% endif %}" id="saml" data-tab-panel{% if editor != 'saml' %} hidden{% endif %}>
+  <div class="section-heading-row">
+    <h2 class="section-heading">{{ _('Мастер SAML 2.0 для корпоративного входа') }}</h2>
+    {% call ui.help('Как подключить SAML IdP') %}
+      <strong>{{ _('Начните с XML metadata') }}</strong>
+      <p>{{ _('Самый надёжный путь — вставить XML metadata IdP. {provider_name} извлечёт entityID, SSO URL, сертификаты и срок действия metadata.') }}</p>
+      <p>{{ _('После сохранения передайте владельцу IdP адрес SP metadata и ACS URL из таблицы «Сохранённые провайдеры».') }}</p>
+    {% endcall %}
+  </div>
+  <p class="page-lead">{{ _('Сценарий рассчитан на SP-initiated вход: {provider_name} создаёт RelayState, отправляет AuthnRequest и принимает SAML Response только через POST ACS.') }}</p>
+  <ol class="saml-flow" aria-label="{{ _('Порядок подключения SAML') }}">
+    <li><span>1</span><strong>{{ _('Получите metadata IdP') }}</strong><small>{{ _('XML-файл или entityID, SSO URL и сертификат X.509 от владельца IdP.') }}</small></li>
+    <li><span>2</span><strong>{{ _('Создайте провайдера') }}</strong><small>{{ _('Оставьте подписи Response и Assertion включёнными. Публикацию включайте после проверки.') }}</small></li>
+    <li><span>3</span><strong>{{ _('Передайте SP metadata') }}</strong><small>{{ _('В таблице появятся ACS URL и ссылка на XML metadata {provider_name}.') }}</small></li>
+    <li><span>4</span><strong>{{ _('Проверьте вход') }}</strong><small>{{ _('Запустите проверку провайдера и тестовый SAML-вход под тестовой учётной записью.') }}</small></li>
+  </ol>
+  <form method="post" action="/admin/providers/saml-wizard" class="saml-wizard" data-submit-label="{{ _('Создаём…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <section class="wizard-step">
+      <h3>{{ _('1. Данные IdP') }}</h3>
+      <p class="field-note">{{ _('Если есть XML metadata, вставьте его целиком. Ручные поля ниже нужны только когда metadata недоступны.') }}</p>
+      <label><span class="field-title">{{ _('Название провайдера') }}</span><input name="name" required value="{{ _('Корпоративный SAML') }}"></label>
+      <label><span class="field-title">XML metadata IdP</span><textarea name="idp_metadata_xml" rows="8" placeholder="<EntityDescriptor entityID=&quot;https://idp.example.ru/saml&quot; ...>"></textarea></label>
+      <div class="form-grid compact">
+        <label><span class="field-title">IdP entityID</span><input name="idp_entity_id" placeholder="https://idp.example.ru/saml"></label>
+        <label><span class="field-title">IdP SSO URL</span><input name="idp_sso_url" placeholder="https://idp.example.ru/saml/sso"></label>
+        <label><span class="field-title">IdP SLO URL</span><input name="idp_slo_url" placeholder="https://idp.example.ru/saml/slo"></label>
+        <label><span class="field-title">NameID format</span><input name="nameid_format" value="urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified"></label>
+      </div>
+      <label><span class="field-title">{{ _('Сертификаты IdP X.509') }}</span><textarea name="idp_x509_certificates" rows="6" placeholder="{{ _('MIIC...&#10;или&#10;-----BEGIN CERTIFICATE-----...') }}"></textarea></label>
+    </section>
+    <section class="wizard-step">
+      <h3>{{ _('2. Атрибуты пользователя') }}</h3>
+      <p class="field-note">{{ _('Укажите имена SAML-атрибутов, которые IdP передаёт в Assertion. Если внешний идентификатор не задан, будет использован NameID.') }}</p>
+      <div class="claim-grid">
+        <label>{{ _('Внешний идентификатор') }}<input name="claim_external_id" placeholder="{{ _('employeeNumber или uid') }}"></label>
+        <label>Email<input name="claim_email" value="email"></label>
+        <label>{{ _('Email подтверждён') }}<input name="claim_email_verified" placeholder="email_verified"></label>
+        <label>{{ _('Телефон') }}<input name="claim_phone" placeholder="phone"></label>
+        <label>{{ _('Логин') }}<input name="claim_username" placeholder="uid"></label>
+      </div>
+    </section>
+    <section class="wizard-step">
+      <h3>{{ _('3. Безопасность и публикация') }}</h3>
+      <div class="saml-policy-grid">
+        <label class="inline"><input type="checkbox" name="sign_authn_requests"> <span class="field-title">{{ _('Подписывать AuthnRequest') }}</span></label>
+        <label class="inline"><input type="checkbox" name="want_response_signed" checked> <span class="field-title">{{ _('Требовать подпись Response') }}</span></label>
+        <label class="inline"><input type="checkbox" name="want_assertions_signed" checked> <span class="field-title">{{ _('Требовать подпись Assertion') }}</span></label>
+        <label class="inline"><input type="checkbox" name="want_assertions_encrypted"> <span class="field-title">{{ _('Требовать шифрование Assertion') }}</span></label>
+        <label class="inline"><input type="checkbox" name="auto_link_verified_email"> <span class="field-title">{{ _('Автопривязка по подтверждённому email') }}</span></label>
+        <label class="inline"><input type="checkbox" name="trust_email"> <span class="field-title">{{ _('Доверять email от этого IdP') }}</span></label>
+        <label class="inline"><input type="checkbox" name="enabled"> <span class="field-title">{{ _('Включить после сохранения') }}</span></label>
+        <label class="inline"><input type="checkbox" name="published"> <span class="field-title">{{ _('Показывать пользователям') }}</span></label>
+      </div>
+      <div class="cardless-note">
+        <b>{{ _('Рекомендуемая политика') }}</b>
+        <p>{{ _('Не отключайте требования подписи Response и Assertion без отдельной проверки IdP. IdP-initiated вход по умолчанию выключен и не настраивается из мастера.') }}</p>
+      </div>
+      <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+      <button type="submit">{{ _('Создать SAML-провайдера') }}</button>
+    </section>
+  </form>
+</section>
+<section class="card{% if editor == 'json' %} is-active{% endif %}" id="json" data-tab-panel{% if editor != 'json' %} hidden{% endif %}>
+  <div class="section-heading-row">
+    <h2 class="section-heading">{{ _('Расширенный режим JSON') }}</h2>
+    {% call ui.help('Когда нужен JSON') %}
+      <strong>{{ _('Для нестандартной конфигурации') }}</strong>
+      <ul>
+        <li>{{ _('Используйте JSON для нестандартного провайдера или миграции готовой конфигурации.') }}</li>
+        <li>{{ _('Для обычного OIDC/OAuth2 лучше использовать no-code конструктор выше.') }}</li>
+        <li>{{ _('В конфигурации обычно нужны') }} <code>issuer</code>, <code>client_id</code>, {{ _('права и адреса провайдера; после сохранения выполните проверку metadata/JWKS.') }}</li>
+      </ul>
+    {% endcall %}
+    {% call ui.help('Секрет и публикация') %}
+      <strong>{{ _('Разделяйте включение и показ пользователям') }}</strong>
+      <p>{{ _('Для production предпочтительна ссылка') }} <code>env:NAME</code> {{ _('или') }} <code>file:/path</code>. {{ _('Inline-значение хранится в БД в зашифрованном виде и оставлено для совместимости.') }}</p>
+      <p>{{ _('Оставьте провайдер выключенным, пока адаптер не подключён и тестовый вход не проверен. Не публикуйте его до успешной проверки.') }}</p>
+    {% endcall %}
+  </div>
+  <form method="post" action="/admin/providers" class="form-grid" data-submit-label="{{ _('Сохраняем…') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label><span class="field-title">{{ _('Название') }}</span><input name="name" required></label>
+    <label><span class="field-title">{{ _('Тип') }}</span>
+      <select name="provider_type">
+        <option value="oidc">OIDC</option>
+        <option value="oauth2">OAuth2/social</option>
+        <option value="saml">SAML 2.0</option>
+        <option value="esia">{{ _('ЕСИА') }}</option>
+        <option value="custom">Custom</option>
+      </select>
+    </label>
+    <label><span class="field-title">{{ _('Среда') }}</span>
+      <select name="environment">
+        <option value="production">production</option>
+        <option value="test">test</option>
+        <option value="development">development</option>
+      </select>
+    </label>
+    <label><span class="field-title">{{ _('JSON-конфигурация') }}</span><textarea name="config_json" rows="12">{"issuer":"https://idp.example.ru","client_id":"...","scopes":["openid","email","profile"]}</textarea><span class="field-note">{{ _('Используйте валидный JSON; секрет задайте ссылкой, если это возможно.') }}</span></label>
+    <label><span class="field-title">{{ _('Секрет провайдера') }}</span><input type="password" name="secret" autocomplete="new-password"></label>
+    <label><span class="field-title">{{ _('Ссылка на секрет') }}</span><input name="secret_ref" autocomplete="off" placeholder="env:PROVIDER_CLIENT_SECRET"></label>
+    <label class="inline"><input type="checkbox" name="enabled"> <span class="field-title">{{ _('Включить сразу') }}</span></label>
+    <label class="inline"><input type="checkbox" name="published"> <span class="field-title">{{ _('Доступен пользователям') }}</span></label>
+    <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+    <button type="submit">{{ _('Сохранить') }}</button>
+  </form>
+</section>
+<section class="card{% if editor == 'saved-providers' %} is-active{% endif %}" id="saved-providers" data-tab-panel{% if editor != 'saved-providers' %} hidden{% endif %}>
+<div class="console-panel-heading"><h2 id="connected-providers">{{ _('Подключённые') }}</h2></div>
+<div class="console-table-panel table-scroller" role="region" tabindex="0" aria-labelledby="connected-providers">
+<table class="console-provider-table">
+<thead><tr><th>{{ _('Провайдер') }}</th><th>{{ _('Протокол') }}</th><th>Callback</th><th>{{ _('Статус') }}</th><th>{{ _('Действия') }}</th></tr></thead>
+<tbody>
+{% for p in providers %}
+<tr>
+  <td><strong>{{ p.name }}</strong>{% set check = last_checks.get(p.id) %}<span class="console-table-sub">{% if check %}{{ _(copy.audit_status_label(check.status)) }} · {{ check.checked_at.strftime('%d.%m.%Y') }}{% else %}{{ _('не проверялся') }}{% endif %}</span></td>
+  <td><span class="console-mono">{{ p.provider_type }}</span><span class="console-table-sub">{{ p.environment }}</span></td>
+  <td class="console-provider-callback">
+    {% if p.provider_type in ['esia', 'esia_oidc', 'esia_saml'] %}<code>{{ provider_configs[p.id].get('redirect_uri') or settings.public_base_url ~ '/api/v1/federation/' ~ p.id ~ '/esia/callback' }}</code>
+    {% elif p.provider_type == 'saml' %}<code>{{ provider_configs[p.id].get('sp_acs_url') or settings.public_base_url ~ '/api/v1/federation/' ~ p.id ~ '/saml/acs' }}</code>
+    {% else %}<code>{{ settings.public_base_url }}/api/v1/federation/{{ p.id }}/callback</code>{% endif %}
+  </td>
+  <td><span class="status-pill {{ 'ok' if p.enabled and p.published else 'warn' if p.enabled else 'off' }}">{{ _('опубликован') if p.enabled and p.published else _('включён') if p.enabled else _('выключен') }}</span></td>
+  <td>
+    <details class="technical-details console-provider-controls"><summary>{{ _('Открыть') }}</summary>
+      <div class="technical-details-body">
+        <p>{{ _('Связи') }}: {{ linked_counts.get(p.id, 0) }} · {{ _('опубликован') if p.published else _('не опубликован') }}</p>
+        <form method="post" action="/admin/providers/{{ p.id }}/toggle" data-submit-label="{{ _('Сохраняем…') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+          <button type="submit" class="secondary">{{ _('Отключить') if p.enabled else _('Включить') }}</button>
+        </form>
+        <form method="post" action="/admin/providers/{{ p.id }}/check" data-submit-label="{{ _('Проверяем…') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label><span class="field-title">{{ _('TOTP-код администратора') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
+          <button type="submit" class="secondary">{{ _('Проверить провайдера') }}</button>
+        </form>
+        {% if p.provider_type in ['esia', 'esia_oidc', 'esia_saml'] %}
+          <p><a href="/api/v1/federation/{{ p.id }}/esia/status">{{ _('Открыть технический паспорт') }}</a></p>
+          {% if provider_configs[p.id].get('protocol') == 'esia_saml' %}<p><a href="/api/v1/federation/{{ p.id }}/esia/metadata">{{ _('Открыть XML metadata ЕСИА') }}</a></p>{% endif %}
+          {% if p.enabled %}<p><a href="/api/v1/federation/{{ p.id }}/esia/login">{{ _('Проверить вход через ЕСИА') }}</a></p>{% endif %}
+        {% elif p.provider_type == 'saml' %}
+          <p><a href="/api/v1/federation/{{ p.id }}/saml/metadata">{{ _('Открыть XML metadata') }}</a></p>
+          {% if p.enabled %}<p><a href="/api/v1/federation/{{ p.id }}/saml/login">{{ _('Проверить SAML-вход') }}</a></p>{% endif %}
+        {% elif p.enabled %}<p><a href="/api/v1/federation/{{ p.id }}/login">{{ _('Проверить вход') }}</a></p>{% endif %}
+        <h3>{{ _('Технические параметры') }}</h3><pre>{{ provider_configs[p.id] | tojson(indent=2) }}</pre>
+      </div>
+    </details>
+  </td>
+</tr>
+{% else %}<tr><td colspan="5">{{ _('Провайдеров пока нет. Выберите способ подключения выше.') }}</td></tr>{% endfor %}
+</tbody></table>
+</div>
+</section>
+</div>
+{% endblock %}

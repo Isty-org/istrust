@@ -1,0 +1,6 @@
+
+{% if login_services %}
+<div class="auth-service-pills{% if service_collision %} auth-service-pills--compact{% endif %}" aria-label="{{ _('Сервисы {provider_name}') }}">
+  {% for service in login_services %}<span class="auth-service-pill{% if login_service and service.id == login_service.id %} is-selected{% endif %}">{% if service.login_logo_dark %}<img src="{{ service.login_logo_dark }}" alt="{{ service.name }}" width="72" height="24">{% else %}{{ service.name }}{% endif %}{% if login_service and service.id == login_service.id %}<span class="sr-only">{{ _('Запрос входа') }}</span>{% endif %}</span>{% endfor %}
+</div>
+{% endif %}

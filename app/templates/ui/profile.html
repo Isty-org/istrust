@@ -1,0 +1,57 @@
+
+
+
+{% extends "ui/account_base.html" %}
+{% from "ui/account_confirmation.html" import confirmation_gate with context %}
+{% block title %}{{ (_('Изменить почту') if user.email else _('Привязать почту')) if edit_field == 'email' else _('Профиль') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block account_content %}
+<section class="ui-section">
+  {% if edit_field == 'email' %}
+  {% include 'ui/profile_contact_editor.html' %}
+  {% else %}
+  <header class="ui-page-header"><p class="ui-eyebrow">{{ _('Аккаунт') }}</p><h1>{{ _('Профиль') }}</h1></header>
+  {% if profile_notice %}<p role="status" class="ui-status ui-status--success">{{ _(profile_notice) }}</p>{% endif %}
+  <article class="ui-panel account-profile">
+    <header class="account-profile-heading"><span class="account-avatar large" aria-hidden="true">{{ account_initials }}</span><div><h2>{{ account_title }}</h2><p class="account-mono ui-muted">{{ _('{provider_name} с {date}', date=user.created_at.strftime('%d.%m.%Y')) }}</p></div></header>
+    <dl class="account-profile-details">
+      <div><dt>{{ _('Имя') }}</dt><dd class="account-profile-value"><span>{{ user.display_name or _('не указано') }}</span><a href="/ui/profile?edit=name#profile-name-editor">{{ _('Изменить') }}</a></dd></div>
+      <div><dt>{{ _('Почта') }}</dt><dd class="account-profile-value"><span>{{ user.email or _('не указана') }}{% if user.email %} <span class="account-tag">{{ _('подтверждена') if user.email_verified else _('не подтверждена') }}</span>{% endif %}</span><a href="/ui/profile?edit=email">{{ _('Изменить') if user.email else _('Привязать почту') }}</a></dd></div>
+      <div><dt>{{ _('Телефон') }}</dt><dd class="account-profile-value"><span>{{ user.phone or _('не указан') }}{% if user.phone %} <span class="account-tag">{{ _('подтверждён') if user.phone_verified else _('не подтверждён') }}</span>{% endif %}</span>{% if sms_enabled %}<a href="/ui/profile?edit=phone#profile-contact-editor">{{ _('Изменить') }}</a>{% else %}<span class="ui-muted">{{ _('SMS отключены') }}</span>{% endif %}</dd></div>
+      <div><dt>{{ _('Логин') }}</dt><dd class="account-profile-value"><span>{{ user.username or _('не указано') }}</span><a href="/ui/profile?edit=username#profile-username-editor">{{ _('Изменить') }}</a></dd></div>
+      <div><dt>{{ _('Язык') }}</dt><dd><a href="{{ locale_url(request, 'ru') }}" lang="ru">{{ _('Русский') }}</a> · <a href="{{ locale_url(request, 'en') }}" lang="en">{{ _('English') }}</a></dd></div>
+    </dl>
+  </article>
+  {% if edit_name %}<article class="ui-panel" id="profile-name-editor">
+    <h2>{{ _('Как к вам обращаться') }}</h2>
+    {% if profile_error %}<p role="alert" class="ui-status ui-status--danger">{{ _(profile_error) }}</p>{% endif %}
+    <form method="post" action="/ui/profile/name" class="ui-form account-action-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="ui-field"><label for="profile-display-name">{{ _('Имя') }}</label><input id="profile-display-name" name="display_name" autocomplete="name" maxlength="100" value="{{ name_value or '' }}" aria-describedby="profile-name-hint"><p class="ui-hint" id="profile-name-hint">{{ _('Имя увидят сервисы, в которые вы войдёте.') }}</p></div>
+      {{ confirmation_gate() }}
+      <div class="ui-actions"><button type="submit">{{ _('Сохранить') }}</button><a class="button secondary" href="/ui/profile">{{ _('Отмена') }}</a></div>
+    </form>
+  </article>{% endif %}
+  {% if edit_field == 'username' %}<article class="ui-panel" id="profile-username-editor">
+    <h2>{{ _('Изменить логин') }}</h2>
+    {% if profile_error %}<p role="alert" class="ui-status ui-status--danger">{{ _(profile_error) }}</p>{% endif %}
+    <form method="post" action="/ui/profile/username" class="ui-form account-action-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="ui-field"><label for="profile-username">{{ _('Логин') }}</label><input id="profile-username" name="username" autocomplete="username" minlength="3" maxlength="64" value="{{ username_value or '' }}" required aria-describedby="profile-username-hint"><p class="ui-hint" id="profile-username-hint">{{ _('От 3 до 64 символов: латинские буквы, цифры, точка, дефис и подчёркивание. Первый символ — буква.') }}</p></div>
+      {{ confirmation_gate(return_to='/ui/profile?edit=username') }}
+      <div class="ui-actions"><button type="submit">{{ _('Сохранить') }}</button><a class="button secondary" href="/ui/profile">{{ _('Отмена') }}</a></div>
+    </form>
+  </article>{% elif edit_field == 'phone' %}{% include 'ui/profile_contact_editor.html' %}{% endif %}
+  <article class="ui-panel account-list-panel" id="account-events">
+    <h2 class="account-panel-heading">{{ _('Последние события') }}</h2>
+    {% if events %}
+    <ul class="account-event-list">{% for event in events %}<li><div><strong>{{ _(copy.audit_action_label(event.action)) }}</strong><p class="account-mono ui-muted">{{ _(copy.audit_status_label(event.status)) }}{% if event.user_agent %} · {{ browser_description(event.user_agent) }}{% endif %}{% if event.ip_address %} · {{ event.ip_address }}{% endif %}</p></div><time class="account-mono">{{ event.created_at.strftime('%d.%m.%Y %H:%M') }}</time></li>{% endfor %}</ul>
+    {% else %}<p class="ui-note">{{ _('Событий пока нет. Здесь появятся записи после действий со входом и защитой аккаунта.') }}</p>{% endif %}
+  </article>
+  <article class="ui-panel account-data-summary">
+    <div><h2>{{ _('Данные аккаунта') }}</h2><p class="ui-note">{{ _('Выгрузка того, что хранит {provider_name}, или удаление аккаунта со всеми доступами.') }}</p></div>
+    <div class="ui-actions"><a class="button secondary" href="/ui/profile/data">{{ _('Скачать данные') }}</a><a class="button danger" href="/ui/profile/delete">{{ _('Удалить аккаунт') }}</a></div>
+  </article>
+  <a class="button secondary" href="/ui/security">{{ _('Управлять защитой') }}</a>
+  {% endif %}
+</section>
+{% endblock %}

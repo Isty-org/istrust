@@ -1,0 +1,40 @@
+
+{% extends "ui/account_base.html" %}
+{% from "ui/account_confirmation.html" import confirmation_gate with context %}
+{% block title %}{{ _('Passkey') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block account_content %}
+<section class="ui-section">
+  <header class="ui-page-header"><h1>{{ _('Passkey') }}</h1><p class="ui-muted">{{ _('Вход отпечатком, лицом или PIN-кодом устройства.') }}</p></header>
+  <article class="ui-panel account-list-panel"><h2 class="account-panel-heading">{{ _('Ваши устройства') }}</h2>
+    {% for factor in factors %}
+    <div class="account-passkey">
+      <div class="account-method-row"><span class="account-method-icon">{{ auth_icon('passkey') }}</span><div><strong>{{ factor.name }}</strong><p class="ui-muted">{{ _('Создан') }}: {{ factor.created_at.strftime('%d.%m.%Y') }} · {{ _('Последнее использование') }}: {{ factor.last_used_at.strftime('%d.%m.%Y %H:%M') if factor.last_used_at else _('ещё не использовался') }}</p></div></div>
+      <div class="account-key-actions">
+      <details class="ui-help"><summary>{{ _('Переименовать') }}</summary>
+        <form method="post" action="/ui/security/passkeys/{{ factor.id }}/rename" class="ui-form" data-submit-label="{{ _('Сохраняем...') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label for="passkey-name-{{ factor.id }}">{{ _('Новое название') }}</label><input id="passkey-name-{{ factor.id }}" name="name" value="{{ factor.name }}" required autocomplete="off">
+          {{ confirmation_gate() }}<button type="submit">{{ _('Переименовать') }}</button>
+        </form>
+      </details>
+      <details class="ui-help"><summary>{{ _('Удалить') }}</summary>
+        <form method="post" action="/ui/security/passkeys/{{ factor.id }}/revoke" class="ui-form" data-submit-label="{{ _('Отзываем...') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">{{ confirmation_gate(factor.id) }}<button type="submit" class="danger">{{ _('Отозвать') }}</button>
+        </form>
+      </details>
+      </div>
+    </div>
+    {% else %}<p class="ui-note">{{ _('Ключи входа ещё не добавлены.') }}</p>{% endfor %}
+  </article>
+  <article class="ui-panel">
+    <h2>{{ _('Добавить устройство') }}</h2><p class="ui-muted">{{ _('Браузер покажет системное окно для создания passkey.') }}</p>
+    {% if enabled %}
+      <label for="passkey-name">{{ _('Название') }}</label><input id="passkey-name" value="{{ _('Мой ключ входа') }}" autocomplete="off">
+      <div class="button-row"><button type="button" id="add-passkey" data-csrf="{{ csrf_token }}">{{ _('Добавить passkey') }}</button></div>
+      <noscript><p class="ui-note">{{ _('Для создания passkey включите JavaScript в браузере.') }}</p></noscript>
+      <p id="passkey-status" class="ui-status ui-status--info" role="status" aria-live="polite"></p>
+    {% else %}<p class="ui-note">{{ _('Добавление ключей входа сейчас недоступно для этого сервиса.') }}</p>{% endif %}
+  </article>
+  <script src="/static/webauthn-codec.js?v=1" defer></script><script src="/static/ui-passkeys.js?v=5" defer></script>
+</section>
+{% endblock %}

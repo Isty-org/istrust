@@ -1,0 +1,8 @@
+
+
+{% macro help(label='Пояснение') -%}
+<details class="help-wrap">
+  <summary class="help-toggle">{{ _(label) }}</summary>
+  <div class="help-bubble" role="note">{{ caller() }}</div>
+</details>
+{%- endmacro %}

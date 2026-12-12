@@ -1,0 +1,15 @@
+
+<!doctype html>
+<html lang="{{ current_locale(request) }}"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+  <title>{% block title %}{{ _('Консоль') }}{% endblock %} — {{ _('{provider_name}') }}</title>
+  <link rel="stylesheet" href="/static/design-system.css?v=26"><link rel="stylesheet" href="/static/admin.css?v=4">
+  {% if operator_console %}<link rel="stylesheet" href="/static/operator.css?v=1">{% endif %}
+  <script src="/static/interface.js?v=5" defer></script><script src="/static/admin-help.js?v=ux17" defer></script>
+  {% block head_extra %}{% endblock %}
+</head><body class="admin-auth-shell provider-console-auth">
+  <a class="skip-link" href="#main-content">{{ _('Перейти к содержимому') }}</a>
+  <header class="console-auth-header">{% include 'admin/_brand.html' %}<div class="console-auth-header-context">{% block header_context %}<span class="console-mono">{{ runtime_environment }} · {{ login_hostname }}</span>{% endblock %}<nav class="locale-switcher" aria-label="{{ _('Язык интерфейса') }}"><a href="{{ locale_url(request, 'ru') }}" lang="ru"{% if current_locale(request) == 'ru' %} aria-current="true"{% endif %}>RU</a><a href="{{ locale_url(request, 'en') }}" lang="en"{% if current_locale(request) == 'en' %} aria-current="true"{% endif %}>EN</a></nav></div></header>
+  <main class="console-auth-main" id="main-content" tabindex="-1"><section class="auth-card {% block card_class %}console-auth-card{% endblock %}" aria-labelledby="{% block heading_id %}login-title{% endblock %}">{% block content %}{% endblock %}</section></main>
+  <footer class="console-auth-footer"><span>istrust{% if package_version %} · {{ package_version }}{% endif %}</span><a href="/ui/login">{{ _('Пользовательский вход') }} · {{ login_hostname }}</a></footer>
+</body></html>

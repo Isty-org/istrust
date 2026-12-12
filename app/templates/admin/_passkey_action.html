@@ -1,0 +1,11 @@
+
+{% macro action(kind, label) -%}
+<div class="admin-passkey-action" data-admin-passkey="{{ kind }}"
+     data-opening="{{ _('Подтвердите PIN-кодом или биометрией в системном окне.') }}"
+     data-failed="{{ _('Не удалось подтвердить passkey. Попробуйте снова.') }}"
+     data-cancelled="{{ _('Действие отменено. Можно попробовать снова.') }}">
+  <button type="button" class="secondary" data-passkey-start hidden>{{ label }}</button>
+  <button type="button" class="secondary" data-passkey-cancel hidden>{{ _('Отмена') }}</button>
+  <p class="field-note" role="status" aria-live="polite"></p>
+</div>
+{%- endmacro %}

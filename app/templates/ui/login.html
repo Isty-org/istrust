@@ -1,0 +1,35 @@
+
+{% extends "ui/auth_base.html" %}
+{% block extra_head %}<link rel="stylesheet" href="/static/auth-transitions.css?v=1"><script src="/static/auth-transitions.js?v=1"></script>{% endblock %}
+{% block title %}{{ _('Вход с паролем') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block main_class %}ui-auth-shell ui-auth-landing{% endblock %}
+{% block content %}
+{% include "ui/service_catalog.html" %}
+<section class="ui-panel auth-panel">
+  {% include "ui/service_chip.html" %}
+  {% if identifier %}<a class="auth-account-pill" href="/ui/login?next={{ next | urlencode }}">← {{ identifier }}</a>{% endif %}
+  <header class="ui-page-header">
+    <h1>{{ _('Введите пароль') }}</h1>
+  </header>
+  {% if error %}<p id="login-form-error" class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
+  <form method="post" action="/ui/login" class="ui-form" data-submit-label="{{ _('Проверяем вход...') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if context %}<input type="hidden" name="context" value="{{ context }}">{% endif %}
+    {% if identifier %}<input type="hidden" name="identifier" value="{{ identifier }}">{% else %}
+    <div class="ui-field"><label for="login-identifier">{{ _('Email, телефон или логин') }}</label><input id="login-identifier" name="identifier" required autocomplete="username"></div>{% endif %}
+    <div class="ui-field"><div class="auth-field-heading"><label for="login-password">{{ _('Пароль') }}</label><a href="/ui/recovery?next={{ next | urlencode }}">{{ _('Забыли пароль?') }}</a></div>
+      <span class="password-field"><input id="login-password" type="password" name="password" required autocomplete="current-password"{% if error %} aria-describedby="login-form-error" aria-invalid="true"{% endif %}></span></div>
+    <button type="submit">{{ _('Войти') }}</button>
+  </form>
+  {% if 'email_otp' in enabled_methods or 'webauthn_passkeys_adapter' in enabled_methods %}
+  <div class="auth-alternative-group"><p class="auth-divider">{{ _('или') }}</p><nav class="auth-method-grid" aria-label="{{ _('Другие способы входа') }}">
+    {% if 'email_otp' in enabled_methods %}{{ auth_method('mail', '/ui/login?next=' ~ (next | urlencode), _('Код на почту')) }}{% endif %}
+    {% if 'webauthn_passkeys_adapter' in enabled_methods %}{{ auth_method('passkey', '/ui/login?method=passkey&next=' ~ (next | urlencode), _('Passkey')) }}{% endif %}
+  </nav></div>
+  {% endif %}
+  {% if 'magic_link' in enabled_methods %}<a class="auth-link-login" href="/ui/magic-request?next={{ next | urlencode }}">{{ _('Войти по ссылке') }}</a>{% endif %}
+  {% include "ui/auth_alternatives.html" %}
+  {% if allow_registration %}<p class="auth-account-prompt"><a href="/ui/register?next={{ next | urlencode }}">{{ _('Создать учётную запись') }}</a></p>{% endif %}
+</section>
+{% endblock %}

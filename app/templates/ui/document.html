@@ -1,0 +1,29 @@
+
+{% extends "ui/auth_base.html" %}
+{% set auth_intermediate = true %}
+{% block title %}{{ _('Политика конфиденциальности') if document_kind == 'privacy' else _('Условия использования') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block main_class %}ui-auth-shell ui-auth-documents{% endblock %}
+{% block content %}
+<article class="ui-panel auth-panel document-panel">
+  <header class="ui-page-header">
+    <h1>{{ _('Политика конфиденциальности') if document_kind == 'privacy' else _('Условия использования') }}</h1>
+    {% if documents.demo %}<p>{{ _('Локальная демонстрация. Используйте только тестовые данные.') }}</p>{% endif %}
+    {% if operator_region %}<p>{{ _('Россия') if documents.region == 'RU' else _('Международный') }}</p>{% endif %}
+  </header>
+  <dl class="document-operator">
+    <div><dt>{{ _('Оператор') }}</dt><dd>{{ documents.operator }}</dd></div>
+    {% if documents.registration %}<div><dt>{{ _('Реквизиты') }}</dt><dd>{{ documents.registration }}</dd></div>{% endif %}
+    {% if documents.address %}<div><dt>{{ _('Адрес') }}</dt><dd>{{ documents.address }}</dd></div>{% endif %}
+    {% if documents.database_country %}<div><dt>{{ _('Основная база') }}</dt><dd>{{ documents.database_country }}</dd></div>{% endif %}
+    {% if documents.backup_country %}<div><dt>{{ _('Резервные копии') }}</dt><dd>{{ documents.backup_country }}</dd></div>{% endif %}
+    <div><dt>{{ _('Версия документа') }}</dt><dd>{{ document_revision }}</dd></div>
+  </dl>
+  {% if document_text %}<div class="document-text" lang="{{ documents.get('language', 'ru') }}">{{ document_text }}</div>{% endif %}
+  {% if document_url %}<a href="{{ document_url }}" rel="noreferrer">{{ _('Открыть документ оператора') }}</a>{% endif %}
+  {% if documents.processing_basis %}<p>{{ documents.processing_basis }}</p>{% endif %}
+  <nav class="auth-links" aria-label="{{ _('Документы') }}">
+    <a href="{{ document_links.terms if document_kind == 'privacy' else document_links.privacy }}">{{ _('Условия использования') if document_kind == 'privacy' else _('Политика конфиденциальности') }}</a>
+    {% if documents.contact %}<a href="mailto:{{ documents.contact }}">{{ documents.contact }}</a>{% endif %}
+  </nav>
+</article>
+{% endblock %}

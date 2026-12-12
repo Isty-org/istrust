@@ -1,0 +1,17 @@
+
+
+
+{% extends "ui/auth_base.html" %}
+{% block title %}{{ _('Страница не найдена') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block extra_head %}<meta http-equiv="refresh" content="3;url={{ redirect_url }}">{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel">
+  <header class="ui-page-header">
+    <p class="auth-error-code" aria-hidden="true">404</p>
+    <h1>{{ _('Страница не найдена') }}</h1>
+  </header>
+  <p class="ui-muted">{{ _('Такого адреса нет или он больше не используется.') }}</p>
+  <p class="ui-note">{{ _('Через 3 секунды откроется рабочая страница сервиса.') }}</p>
+  <a class="button" href="{{ redirect_url }}">{{ _('Перейти сейчас') }}</a>
+</section>
+{% endblock %}

@@ -1,0 +1,21 @@
+
+{% extends "ui/auth_base.html" %}
+{% block extra_head %}<link rel="stylesheet" href="/static/auth-transitions.css?v=1"><script src="/static/auth-transitions.js?v=1"></script><script src="/static/webauthn-codec.js?v=1" defer></script><script src="/static/ui-passkeys.js?v=5" defer></script>{% endblock %}
+{% block title %}{{ _('Вход с passkey') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block content %}
+{% include "ui/service_catalog.html" %}
+<section class="ui-panel auth-panel">
+  {% include "ui/service_chip.html" %}
+  <div class="auth-mfa-icon" aria-hidden="true">{{ auth_icon('passkey') }}</div>
+  <header class="ui-page-header"><h1>{{ _('Подтвердите вход на устройстве') }}</h1><p>{{ _('Используйте отпечаток пальца, распознавание лица или ключ безопасности.') }}</p></header>
+  {% include "ui/passkey_form.html" %}
+  {% if 'email_otp' in enabled_methods or 'password' in enabled_methods %}
+  <div class="auth-alternative-group"><p class="auth-divider">{{ _('или') }}</p>
+    <nav class="auth-method-grid" aria-label="{{ _('Другие способы входа') }}">
+      {% if 'email_otp' in enabled_methods %}{{ auth_method('mail', '/ui/login?next=' ~ (next | urlencode), _('Код на почту')) }}{% endif %}
+      {% if 'password' in enabled_methods %}{{ auth_method('password', '/ui/login?method=password&next=' ~ (next | urlencode), _('Войти с паролем')) }}{% endif %}
+    </nav>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,67 @@
+
+
+{% extends "ui/auth_base.html" %}
+{% block title %}{{ _('Регистрация') }} — {{ _('{provider_name}') }}{% endblock %}
+{% block main_class %}ui-auth-shell ui-auth-registration{% endblock %}
+{% block content %}
+<section class="ui-panel auth-panel">
+  <header class="ui-page-header">
+    <h1>{{ _('Регистрация') }}</h1>
+    <p class="ui-muted">{{ _('Создайте учётную запись для входа в подключённые приложения. Укажите хотя бы один разрешённый идентификатор.') }}</p>
+  </header>
+
+  {% if error %}<p id="register-form-error" class="ui-status ui-status--danger" role="alert">{{ _(error) }}</p>{% endif %}
+
+  <form method="post" action="/ui/register" class="ui-form ui-registration-form" data-submit-label="{{ _('Создаём аккаунт...') }}"{% if error %} aria-describedby="register-form-error"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if documents %}<input type="hidden" name="documents_version" value="{{ documents_version }}">{% endif %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <input type="hidden" name="client_id" value="{{ client_id or '' }}">
+    <div class="ui-field"><label for="register-name">{{ _('Как к вам обращаться') }}</label><input id="register-name" name="display_name" autocomplete="name" maxlength="100"><p class="ui-hint">{{ _('Имя увидят сервисы, в которые вы войдёте.') }}</p></div>
+    <div class="ui-field">
+      <label for="register-email">{{ _('Email') }}</label>
+      <input id="register-email" type="email" name="email" autocomplete="email" aria-describedby="register-email-hint">
+      <span id="register-email-hint" class="ui-hint">{{ _('Для входа, восстановления и подтверждений.') }}</span>
+    </div>
+    {% if phone_registration_enabled %}
+      <div class="ui-field register-phone-field">
+        <label for="register-phone">{{ _('Телефон') }}</label>
+        <input id="register-phone" name="phone" autocomplete="tel" aria-describedby="register-phone-hint">
+        <span id="register-phone-hint" class="ui-hint">{{ _('Доступен, если администратор включил регистрацию по SMS.') }}</span>
+      </div>
+    {% endif %}
+    <label>{{ _('Имя пользователя') }}
+      <input name="username" autocomplete="username">
+    </label>
+    <div class="ui-field">
+      <label for="register-password">{{ _('Пароль') }}</label>
+      <span class="password-field">
+        <input id="register-password" type="password" name="password" required autocomplete="new-password" aria-describedby="register-password-hint">
+      </span>
+      <span id="register-password-hint" class="ui-hint">{{ _('Выберите длинный уникальный пароль. Минимум задаёт администратор.') }}</span>
+    </div>
+    <div class="ui-field">
+      <label for="register-password-confirm">{{ _('Повтор пароля') }}</label>
+      <span class="password-field">
+        <input id="register-password-confirm" type="password" name="password_confirm" required autocomplete="new-password">
+      </span>
+    </div>
+    {% if documents %}<p><a href="{{ document_links.privacy }}" target="_blank" rel="noopener noreferrer">{{ _('Конфиденциальность') }}</a> · <a href="{{ document_links.terms }}" target="_blank" rel="noopener noreferrer">{{ _('Условия использования') }}</a></p>{% endif %}
+    {% if require_personal_data_consent %}
+      <label class="check-row">
+        <input type="checkbox" name="consent_personal_data" value="yes" required>
+        <span>{{ documents.consent if documents else _('Согласен на обработку персональных данных для создания и защиты учётной записи.') }}</span>
+      </label>
+    {% endif %}
+    <button type="submit">{{ _('Создать') }}</button>
+  </form>
+
+  <details class="ui-help">
+    <summary>{{ _('Что будет дальше') }}</summary>
+    <p>{{ _('После создания может понадобиться подтвердить email. Затем этой учётной записью можно будет входить в подключённые приложения.') }}</p>
+  </details>
+  <nav class="auth-links" aria-label="{{ _('Навигация по входу') }}">
+    <a href="/ui/login?next={{ next | urlencode }}">{{ _('Уже есть учётная запись') }}</a>
+  </nav>
+</section>
+{% endblock %}
