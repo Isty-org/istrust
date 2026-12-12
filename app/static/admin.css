@@ -778,9 +778,74 @@ form.form-grid > button,
   width: auto;
 }
 
+.console-confirmation {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 6px 0 0;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--provider-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--provider-violet) 10%, transparent);
+}
+
+.console-confirmation legend {
+  max-width: 100%;
+  padding: 0 6px;
+  color: var(--provider-text);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.console-confirmation .reauth-fields {
+  align-items: end;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.console-confirmation input {
+  scroll-margin-block: 150px;
+}
+
 .reauth-fields > .ui-field {
   flex: 1 1 220px;
-  max-width: 320px;
+  max-width: 360px;
+}
+
+.console-access-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 10px;
+}
+
+.console-access-option {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--provider-line);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.console-access-option:has(input:checked) {
+  border-color: var(--provider-violet-ink);
+  background: color-mix(in srgb, var(--provider-violet) 12%, transparent);
+}
+
+.console-access-option input[type="checkbox"] {
+  margin: 0;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.console-access-option code {
+  display: block;
+  margin-top: 4px;
+  color: var(--provider-muted);
+  font-size: 12px;
 }
 
 .form-grid.compact {
@@ -1885,6 +1950,10 @@ code {
   gap: 12px;
   padding-top: 16px;
   border-top: 1px solid var(--trust-line);
+}
+
+.user-management-section > :is(h3, p) {
+  margin: 0;
 }
 
 .user-edit-form,

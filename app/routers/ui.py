@@ -28,7 +28,7 @@ from app.config import get_settings
 from app.csrf import csrf_token, verify_csrf
 from app.db import get_db
 from app.localization import configure_templates, current_locale
-from app.models import ApplicationUser, AuditEvent, ExternalIdentity, ExternalIdentityEvent, IdentityProvider, MfaFactor, OneTimeToken, RefreshToken, User, UserConsent
+from app.models import AuditEvent, ExternalIdentity, ExternalIdentityEvent, IdentityProvider, MfaFactor, OneTimeToken, RefreshToken, User
 from app.routers import auth as auth_api
 from app.schemas import MfaTotpConfirmRequest, WebAuthnCredentialUpdateRequest, WebAuthnRegisterOptionsRequest, WebAuthnRegisterVerifyRequest
 from app.services.credential_digests import token_digests
@@ -43,7 +43,7 @@ from app.services import registration_documents
 from app.services.registration_ownership import confirm_email_owner, separate_subject, validate_target
 from app.settings_store import get_setting
 from app.services.ui_identity import clear_hosted_state, close_hosted_identity, complete_hosted_login, current_user, find_user_by_identifier, reauth_ok
-from app.services.ui_step_up import WINDOW_SECONDS, available_methods, enforce_confirmation, has_confirmation, verify_local_method
+from app.services.ui_step_up import WINDOW_SECONDS, available_methods, confirmation_url, enforce_confirmation, has_confirmation, verify_local_method
 from app.services.ui_navigation import no_store, render_message, safe_next
 from app.services.ui_options import AuthOptions, render_auth_options
 from app.services.ui_login_mfa import (
@@ -533,9 +533,10 @@ def services_get(request: Request, db: Annotated[Session, Depends(get_db)]):
 
 
 def _service_access_page(request: Request, db: Session, user: User, service, *, error=None, status_code=200):
+    from app.services.account_presentation import service_access_details
+
     return no_store(templates.TemplateResponse(request, "ui/service_access.html", {
-        "user": user, "service": service, "consent": db.get(UserConsent, (user.id, service.id)),
-        "membership": db.get(ApplicationUser, (service.id, user.id)),
+        "user": user, "service": service, **service_access_details(db, user, service),
         "csrf_token": csrf_token(request), "error": error,
     }, status_code=status_code))
 
@@ -568,24 +569,46 @@ async def service_revoke_post(request: Request, db: Annotated[Session, Depends(g
 
 
 
+
+_DRAFT_BYTES = {"name": 400, "username": 64, "email": 320, "phone": 32}
+
+
+def _confirm_profile_edit(request: Request, user: User, field: str, value: str) -> RedirectResponse:
+    """Carry a single bounded profile field across C05, never the submitted form."""
+    request.session.pop("profile_email_draft", None)
+    request.session.pop("profile_draft", None)
+    if len(value.encode("utf-8")) <= _DRAFT_BYTES[field]:
+        request.session["profile_draft"] = {
+            "field": field, "owner": user.id, "expires": time() + WINDOW_SECONDS,
+            "value": encrypt_secret(value, purpose="contact-draft"),
+        }
+    return no_store(RedirectResponse(confirmation_url(f"/ui/profile?edit={field}"), status_code=303))
+
+
+def _take_profile_draft(request: Request, user: User, field: str | None) -> str | None:
+    draft = request.session.pop("profile_draft", None)
+    # An email editor opened before this deployment had its own session key.
+    legacy_email = request.session.pop("profile_email_draft", None)
+    if draft is None and legacy_email:
+        draft = {**legacy_email, "field": "email"}
+    if not draft or draft["field"] != field or draft["owner"] != user.id or draft["expires"] <= time():
+        return None
+    try:
+        return decrypt_secret(draft["value"], purpose="contact-draft")
+    except ValueError:
+        return None
+
+
+
 def _profile_page(request: Request, db: Session, user: User, *, edit_name=False, error=None,
-                  name_value=None, edit_field=None, contact_value=None, username_value=None, status_code=200):
+                  name_value=None, edit_field=None, contact_value=None, username_value=None, resume_edit=False, status_code=200):
     email_methods: tuple[str, ...] = ()
-    if edit_field == "email":
-        if not request.state.step_up_confirmed:
-            email_methods = available_methods(db, user)
-        elif draft := request.session.pop("profile_email_draft", None):
-            if contact_value is None and draft["expires"] > time() and draft["owner"] == user.id:
-                try:
-                    contact_value = decrypt_secret(draft["value"], purpose="contact-draft")
-                except ValueError:
-                    pass
-    elif request.method == "GET":
-        request.session.pop("profile_email_draft", None)
+    if edit_field == "email" and not request.state.step_up_confirmed:
+        email_methods = available_methods(db, user)
     events = db.execute(select(AuditEvent).where(AuditEvent.actor_user_id == user.id).order_by(AuditEvent.created_at.desc()).limit(8)).scalars().all()
     return _no_store(templates.TemplateResponse(request, "ui/profile.html", {
         "request": request, "user": user, "events": events, "csrf_token": csrf_token(request),
-        "edit_name": edit_name, "profile_error": error,
+        "edit_name": edit_name, "profile_error": error, "resume_edit": resume_edit,
         "edit_field": edit_field, "contact_value": contact_value, "email_methods": email_methods,
         "username_value": user.username if username_value is None else username_value,
         "email_pending": profile_changes.pending_contact(db, user, "email", request),
@@ -601,7 +624,11 @@ def profile(request: Request, db: Annotated[Session, Depends(get_db)], edit: Ann
     user = _current_user(request, db)
     if isinstance(user, RedirectResponse):
         return user
-    return _profile_page(request, db, user, edit_name=edit == "name",
+    draft = _take_profile_draft(request, user, edit)
+    return _profile_page(request, db, user, edit_name=edit == "name", resume_edit=draft is not None,
+                         name_value=draft if edit == "name" else None,
+                         username_value=draft if edit == "username" else None,
+                         contact_value=draft if edit in {"email", "phone"} else None,
                          edit_field=edit if edit in {"email", "phone", "username"} else None)
 
 
@@ -614,7 +641,10 @@ async def profile_name_post(request: Request, db: Annotated[Session, Depends(get
     user = _current_user(request, db)
     if isinstance(user, RedirectResponse):
         return user
-    verify_csrf(request, await request.form())
+    form = await request.form()
+    verify_csrf(request, form)
+    if form.get("choose_proof") or (not request.state.step_up_confirmed and not (current_password or mfa_code)):
+        return _confirm_profile_edit(request, user, "name", display_name)
     if not reauth_ok(db, user, current_password, mfa_code, request=request):
         return _profile_page(request, db, user, edit_name=True, name_value=display_name,
                              error="Подтвердите действие паролем или кодом из приложения.", status_code=403)
@@ -652,7 +682,10 @@ async def profile_username_post(request: Request, db: Annotated[Session, Depends
     user = _current_user(request, db)
     if isinstance(user, RedirectResponse):
         return user
-    verify_csrf(request, await request.form())
+    form = await request.form()
+    verify_csrf(request, form)
+    if form.get("choose_proof") or not request.state.step_up_confirmed:
+        return _confirm_profile_edit(request, user, "username", username)
     user = _confirmed_profile_owner(request, db, user, "username")
     from app.services.account_profile import change_username
     try:
@@ -668,14 +701,6 @@ async def profile_username_post(request: Request, db: Annotated[Session, Depends
 
 
 def _email_request_proof(request: Request, db: Session, user: User, address: str, password: str):
-    if not password:
-        # C05 resumes a GET. Preserve only the bounded address, never replay the POST.
-        request.session.pop("profile_email_draft", None)
-        if address and len(address.encode("utf-8")) <= 320:
-            request.session["profile_email_draft"] = {
-                "value": encrypt_secret(address, purpose="contact-draft"), "owner": user.id, "expires": time() + WINDOW_SECONDS,
-            }
-        return None
     from app.services.device_sessions import lock_owner
     owner = lock_owner(db, user.id)
     if not owner or not owner.is_active:
@@ -703,8 +728,10 @@ async def profile_contact_request(request: Request, db: Annotated[Session, Depen
     form = await request.form()
     verify_csrf(request, form)
     value = str(form.get(field, ""))
+    password = str(form.get("current_password", "")) if field == "email" else ""
+    if form.get("choose_proof") or (not request.state.step_up_confirmed and not password):
+        return _confirm_profile_edit(request, user, field, value)
     if field == "email" and not request.state.step_up_confirmed:
-        password = "" if form.get("choose_proof") else str(form.get("current_password", ""))
         if response := _email_request_proof(request, db, user, value, password):
             return response
     user = _confirmed_profile_owner(request, db, user, field)

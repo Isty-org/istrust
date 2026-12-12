@@ -9,18 +9,31 @@
   <a class="account-back" href="/ui"><span aria-hidden="true">←</span> {{ _('Сервисы') }}</a>
   <header class="ui-page-header"><p class="ui-eyebrow">{{ _('Доступ') }}</p><h1>{{ service.name }}</h1></header>
   <article class="ui-panel">
-    {% if membership %}<p class="ui-muted">{{ _('Первая связь с сервисом') }}: <time datetime="{{ membership.first_seen_at.date().isoformat() }}">{{ membership.first_seen_at.strftime('%d.%m.%Y') }}</time></p>{% endif %}
-    {% if consent and consent.granted_at %}<p>{{ _('Доступ выдан') }}: <time>{{ consent.granted_at.strftime('%d.%m.%Y %H:%M') }}</time></p>
+    {% if first_seen_at %}<p class="ui-muted">{{ _('Первая связь с сервисом') }}: <time datetime="{{ first_seen_at.date().isoformat() }}">{{ first_seen_at.strftime('%d.%m.%Y') }}</time></p>{% endif %}
+    {% if last_login_at %}<p class="ui-muted">{{ _('Последний вход') }}: <time datetime="{{ last_login_at.isoformat() }}">{{ last_login_at.strftime('%d.%m.%Y %H:%M') }} UTC</time></p>{% endif %}
+    {% if granted_at %}
+      <p>{{ _('Доступ выдан') }}: <time datetime="{{ granted_at.isoformat() }}">{{ granted_at.strftime('%d.%m.%Y %H:%M') }} UTC</time></p>
       <ul>{% for scope in consent.scopes %}<li>{{ scope_label(scope) }}</li>{% endfor %}</ul>
-    {% else %}<p>{{ _('Согласие ещё не выдано.') }}</p>{% endif %}
-    {% if consent and consent.revoked_at %}<p role="status">{{ _('Доступ отозван') }}: <time>{{ consent.revoked_at.strftime('%d.%m.%Y %H:%M') }}</time></p>{% endif %}
-    <p class="ui-muted">{{ _('Сервис может сохранить уже полученные данные. Вы сможете выдать доступ снова при следующем входе.') }}</p>
+    {% else %}
+      {% if revoked_at %}<p role="status">{{ _('Доступ отозван') }}: <time datetime="{{ revoked_at.isoformat() }}">{{ revoked_at.strftime('%d.%m.%Y %H:%M') }} UTC</time></p>{% endif %}
+      {% if can_revoke %}
+        <p>{{ _('После входа у сервиса может оставаться доступ к аккаунту даже без сохранённого согласия. Вы можете отозвать этот доступ.') }}</p>
+      {% elif not revoked_at or login_after_revoke %}
+        <p>{{ _('Нет сохранённого согласия') }}</p>
+        <p class="ui-muted">{{ _('Сейчас нет разрешений, которые можно отозвать.') }}</p>
+      {% endif %}
+    {% endif %}
+    {% if can_revoke or revoked_at %}
+      <p class="ui-muted">{{ _('Сервис может сохранить уже полученные данные. Чтобы выйти из сервиса, откройте его и выберите выход.') }}</p>
+    {% endif %}
     {% if error %}<p role="alert" class="ui-status ui-status--danger">{{ _(error) }}</p>{% endif %}
+    {% if can_revoke %}
     <form method="post" action="/ui/services/{{ service.id }}/revoke" class="ui-form account-action-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {{ confirmation_gate() }}
-      <button class="danger" type="submit">{{ _('Отозвать доступ') }}</button>
+      <button class="danger" type="submit">{{ _('Отозвать доступ') if granted_at else _('Отозвать прежний доступ') }}</button>
     </form>
+    {% endif %}
   </article>
 </section>
 {% endblock %}

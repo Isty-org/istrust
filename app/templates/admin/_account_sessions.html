@@ -28,12 +28,12 @@
         <p class="wide field-note">{{ _('Введите текущий пароль или код из приложения.') }}</p>
         {% endif %}
         {% if admin.password_hash %}
-        <label><span class="field-title">{{ _('Текущий пароль') }}</span>
+        <label><span class="field-title">{{ _('Ваш пароль администратора') }}</span>
           <input type="password" name="current_password" autocomplete="current-password"{% if not confirmed_totp %} required{% endif %}>
         </label>
         {% endif %}
         {% if confirmed_totp %}
-        <label><span class="field-title">{{ _('TOTP-код') }}</span>
+        <label><span class="field-title">{{ _('Или ваш код из приложения') if admin.password_hash else _('Ваш код из приложения') }}</span>
           <input name="mfa_code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"{% if not admin.password_hash %} required{% endif %}>
         </label>
         {% endif %}

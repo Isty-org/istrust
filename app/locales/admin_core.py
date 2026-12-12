@@ -36,8 +36,10 @@ EN: dict[str, str] = {
     "Сбросить второй шаг": "Reset second step",
     "Сохранить и отправить тест": "Save and send a test",
     "Выгрузить CSV": "Export CSV",
-    "Входы за 24 часа": "Sign-ins in 24 hours",
-    "Новые аккаунты": "New accounts",
+    "Пароль меняется в личном кабинете этой учётной записи.": "Manage your password in the profile for this account.",
+    "Войдите в кабинет как {account} и выберите «Защита» → «Пароль».": "Sign in as {account} and choose Security → Password.",
+    "Сменить пароль в кабинете": "Change password in profile",
+    "Войти в кабинет": "Sign in to your account",
     "Неудачные входы": "Failed sign-ins",
     "Показатели базы": "Database totals",
     "Код из приложения обязателен для администраторов. Каждый вход попадает в аудит.": "An authenticator code is required for administrators. Every sign-in is audited.",
@@ -498,7 +500,6 @@ EN: dict[str, str] = {
     "Настроить": "Configure",
     "Настроить восстановление": "Configure recovery",
     "Обязательно": "Required",
-    "Основные показатели": "Key metrics",
     "Оставьте включёнными только способы, которые реально готовы и понятны поддержке.": (
         "Enable only methods that are ready for real use and clear to your support team."
     ),

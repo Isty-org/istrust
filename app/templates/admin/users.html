@@ -4,15 +4,26 @@
 
 {% extends "admin/base.html" %}
 {% block content %}
+{% import "admin/_components.html" as c with context %}
+{% macro directory_fields(section) -%}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="q" value="{{ search }}">
+  <input type="hidden" name="page" value="{{ page }}">
+  <input type="hidden" name="page_size" value="{{ page_size }}">
+  <input type="hidden" name="client" value="{{ directory.client_id }}">
+  <input type="hidden" name="view" value="{{ directory.view }}">
+  {% if error_section == section and not proof_error %}
+    <div class="error" role="alert" tabindex="-1" autofocus>{{ _(error) }}</div>
+  {% endif %}
+{%- endmacro %}
 {{ admin_page_header(
   _('Пользователи'),
   '',
   _('Что здесь можно делать'),
-  _('Изменение данных, блокировка и удаление требуют повторного подтверждения паролем или MFA. Удаление необратимо.'),
-  actions=[{'label':'Пригласить','disabled':true}]
+  _('Изменение данных, блокировка и удаление требуют повторного подтверждения паролем или MFA. Удаление необратимо.')
 ) }}
 
-{% if error %}<div class="error" role="alert">{{ _(error) }}</div>{% endif %}
+{% if error and not selected_user %}<div class="error" role="alert">{{ _(error) }}</div>{% endif %}
 
     <form method="get" action="/admin/users" class="user-search-form console-user-filters" role="search">
       <label>
@@ -43,7 +54,7 @@
 <section class="admin-list-workspace">
   <div class="console-table-panel table-scroller" role="region" tabindex="0" aria-label="{{ _('Список пользователей') }}">
   <table class="console-user-table">
-    <thead><tr><th>{{ _('Пользователь') }}</th><th>{{ _('Сервисы') }}</th><th>{{ _('Защита') }}</th><th>{{ _('Вход') }} · UTC</th></tr></thead>
+    <thead><tr><th>{{ _('Пользователь') }}</th><th>{{ _('Роль') }} · {{ _('Сервисы') }}</th><th>{{ _('Защита') }}</th><th>{{ _('Вход') }} · UTC</th></tr></thead>
     <tbody>
     {% for u in users %}
       {% set passkeys = passkeys_by_user.get(u.id, []) %}
@@ -52,10 +63,14 @@
         <td><a class="console-row-link" href="{{ user_detail_urls[u.id] }}"{% if selected_user and selected_user.id == u.id %} aria-current="page"{% endif %} aria-label="{{ _('Открыть карточку') }}: {{ u.email or u.username or u.phone or u.id }}">
           <span class="console-avatar" aria-hidden="true">{{ (u.username or u.email or u.phone or u.id)[:2] | upper }}</span>
           <span><strong>{{ u.username or u.email or u.phone or _('Пользователь без контакта') }}</strong><span class="console-table-sub">{{ u.email or u.phone or u.id }}</span><span class="status-pill {{ 'ok' if u.is_active else 'off' }}">{{ _('активен') if u.is_active else _('заблокирован') }}</span></span>
+          <span class="console-user-open" aria-hidden="true">{{ _('Открыть') }}</span>
         </a></td>
-        <td>{{ memberships.get(u.id, []) | join(' · ') or '—' }}<span class="console-table-sub">{{ _('Суперадминистратор') if u.is_superuser else _('Администратор сервисов') if u.role == 'admin' else _('Пользователь') }}</span></td>
+        <td>
+          <span class="console-user-role">{{ _('Суперадминистратор') if u.is_superuser else _('Администратор сервисов') if u.role == 'admin' else _('Пользователь') }}</span>
+          {% if memberships.get(u.id) %}<span class="console-table-sub"><span class="console-user-mobile-label">{{ _('Сервисы') }} · </span>{{ memberships[u.id] | join(' · ') }}</span>{% endif %}
+        </td>
         <td><div class="console-status-stack"><span class="status-pill {{ 'ok' if u.mfa_required else 'off' }}">MFA · {{ _('обязателен') if u.mfa_required else _('не обязателен') }}</span><span class="console-table-sub">{{ _('Ключи входа') }}: {{ passkeys | length }} · {{ _('Резервные коды') }}: {{ backup.get('remaining_count', 0) }}</span></div></td>
-        <td class="console-mono">{{ u.last_login_at.strftime('%d.%m.%Y %H:%M') if u.last_login_at else _('нет') }}</td>
+        <td class="console-mono"><span class="console-user-mobile-label">{{ _('Последний вход') }} · </span>{{ u.last_login_at.strftime('%d.%m.%Y %H:%M') if u.last_login_at else _('нет') }}{% if u.last_login_at %}<span class="console-user-mobile-label"> UTC</span>{% endif %}</td>
       </tr>
     {% else %}
       <tr><td colspan="4"><div class="cardless-note"><b>{{ _('Пользователи не найдены.') }}</b><p>{{ _('Измените поисковый запрос или очистите фильтр.') }}</p></div></td></tr>
@@ -78,6 +93,7 @@
 </div>
 
 {% if selected_user %}
+  {% set account_label = selected_user.username or selected_user.email or selected_user.phone or selected_user.id %}
   {% set selected_passkeys = passkeys_by_user.get(selected_user.id, []) %}
   {% set selected_backup = backup_codes_by_user.get(selected_user.id, {}) %}
   {% set edit_email = edit_values['email'] if 'email' in edit_values else (selected_user.email or '') %}
@@ -105,19 +121,16 @@
       <div><dt>{{ _('Телефон') }}</dt><dd>{{ selected_user.phone or _('нет') }}{% if selected_user.phone_verified %} · {{ _('подтверждён') }}{% endif %}</dd></div>
       <div><dt>{{ _('Логин') }}</dt><dd>{{ selected_user.username or _('нет') }}</dd></div>
       <div><dt>{{ _('Роль') }}</dt><dd>{{ _('Суперадминистратор') if selected_user.is_superuser else _('Администратор сервисов') if selected_user.role == 'admin' else _('Пользователь') }}</dd></div>
-      <div><dt>{{ _('Последний вход') }}</dt><dd>{{ selected_user.last_login_at or _('нет') }}</dd></div>
+      <div><dt>{{ _('Последний вход') }} · UTC</dt><dd>{{ selected_user.last_login_at.strftime('%d.%m.%Y %H:%M') if selected_user.last_login_at else _('нет') }}</dd></div>
       <div><dt>{{ _('Неудачные входы') }}</dt><dd>{{ selected_user.failed_login_count }}</dd></div>
-      <div><dt>{{ _('Создан') }}</dt><dd>{{ selected_user.created_at or _('нет') }}</dd></div>
+      <div><dt>{{ _('Создан') }} · UTC</dt><dd>{{ selected_user.created_at.strftime('%d.%m.%Y %H:%M') if selected_user.created_at else _('нет') }}</dd></div>
       <div><dt>MFA</dt><dd>{{ _('обязателен') if selected_user.mfa_required else _('не обязателен') }}</dd></div>
     </dl>
 
     <section class="user-management-section">
       <h3>{{ _('Изменить учётную запись') }}</h3>
       <form method="post" action="/admin/users/{{ selected_user.id }}/update" class="user-edit-form" data-submit-label="{{ _('Сохраняем…') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="q" value="{{ search }}">
-        <input type="hidden" name="page" value="{{ page }}">
-        <input type="hidden" name="page_size" value="{{ page_size }}">
+        {{ directory_fields('user-update') }}
         <div class="form-grid compact">
           <label>{{ _('Email') }}<input name="email" type="email" value="{{ edit_email }}" autocomplete="email"></label>
           <label>{{ _('Логин') }}<input name="username" value="{{ edit_username }}" autocomplete="username"></label>
@@ -130,11 +143,8 @@
             </select>
           </label>
         </div>
-        <div class="reauth-fields">
-          <div class="ui-field"><label for="user-update-password">{{ _('Текущий пароль') }}</label><div class="password-field"><input id="user-update-password" name="current_password" type="password" autocomplete="current-password"><button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать текущий пароль') }}">{{ _('Показать') }}</button></div></div>
-          <div class="ui-field"><label for="user-update-mfa">{{ _('MFA-код') }}</label><input id="user-update-mfa" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></div>
-        </div>
-        <button type="submit">{{ _('Сохранить изменения') }}</button>
+        {{ c.confirm_action('user-update', _('Подтвердите изменение данных'), account_label, _('Пароль пользователя останется прежним.')) }}
+        <button type="submit"{% if not can_confirm_password and not can_confirm_code %} disabled{% endif %}>{{ _('Сохранить изменения') }}</button>
       </form>
     </section>
 
@@ -143,19 +153,22 @@
       <h3>{{ _('Сервисы администратора') }}</h3>
       <p class="muted">{{ _('Администратор видит только отмеченные сервисы. Права OAuth, способы получения токенов и PKCE меняет только суперадминистратор.') }}</p>
       <form method="post" action="/admin/users/{{ selected_user.id }}/client-access" class="user-edit-form" data-submit-label="{{ _('Сохраняем…') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <div class="form-grid compact">
+        {{ directory_fields('access-update') }}
+        <div class="console-access-list">
           {% for client in available_clients %}
-          <label class="checkbox-field"><input type="checkbox" name="client_ids" value="{{ client.id }}" {% if client.id in assigned_client_ids %}checked{% endif %}> {{ client.name }} · <code>{{ client.client_id }}</code></label>
+          <label class="console-access-option">
+            <input type="checkbox" name="client_ids" value="{{ client.id }}"{% if client.id in assigned_client_ids %} checked{% endif %}>
+            <span><strong>{{ client.name }}</strong><code>{{ client.client_id }}</code></span>
+          </label>
           {% else %}
           <p>{{ _('Подключённых сервисов пока нет. Создайте сервис, затем вернитесь сюда.') }}</p>
           {% endfor %}
         </div>
-        <div class="reauth-fields">
-          <div class="ui-field"><label for="access-update-password">{{ _('Текущий пароль') }}</label><input id="access-update-password" name="current_password" type="password" autocomplete="current-password"></div>
-          <div class="ui-field"><label for="access-update-mfa">{{ _('Или MFA-код') }}</label><input id="access-update-mfa" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></div>
-        </div>
-        <button type="submit">{{ _('Сохранить доступ к сервисам') }}</button>
+        {% if available_clients %}
+        <output class="field-note" data-access-count hidden>{{ _('Выбрано сервисов') }} <b></b> / {{ available_clients | length }}</output>
+        {% endif %}
+        {{ c.confirm_action('access-update', _('Подтвердите изменение доступа'), account_label) }}
+        <button type="submit"{% if not can_confirm_password and not can_confirm_code %} disabled{% endif %}>{{ _('Сохранить доступ к сервисам') }}</button>
       </form>
     </section>
     {% endif %}
@@ -164,39 +177,27 @@
       <h3>{{ _('Состояние входа') }}</h3>
       <p class="muted">{{ _('Блокировка запрещает вход и сохраняет историю пользователя.') }}</p>
       <form method="post" action="/admin/users/{{ selected_user.id }}/toggle-active" class="user-action-form" data-submit-label="{{ _('Сохраняем…') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="q" value="{{ search }}">
-        <input type="hidden" name="page" value="{{ page }}">
-        <input type="hidden" name="page_size" value="{{ page_size }}">
+        {{ directory_fields('user-toggle') }}
         <label class="checkbox-field"><input type="checkbox" name="confirm_action" value="on" required> {{ _('Подтверждаю изменение состояния') }}</label>
-        <div class="reauth-fields">
-          <div class="ui-field"><label for="user-toggle-password">{{ _('Текущий пароль') }}</label><div class="password-field"><input id="user-toggle-password" name="current_password" type="password" autocomplete="current-password"><button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать текущий пароль') }}">{{ _('Показать') }}</button></div></div>
-          <div class="ui-field"><label for="user-toggle-mfa">{{ _('MFA-код') }}</label><input id="user-toggle-mfa" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></div>
-        </div>
-        <button type="submit" class="{{ 'danger' if selected_user.is_active else '' }}">{{ _('Заблокировать вход') if selected_user.is_active else _('Разблокировать вход') }}</button>
+        {{ c.confirm_action('user-toggle', _('Подтвердите блокировку входа') if selected_user.is_active else _('Подтвердите разблокировку входа'), account_label) }}
+        <button type="submit"{% if not can_confirm_password and not can_confirm_code %} disabled{% endif %} class="{{ 'danger' if selected_user.is_active else '' }}">{{ _('Заблокировать вход') if selected_user.is_active else _('Разблокировать вход') }}</button>
       </form>
     </section>
 
-    <details class="technical-details danger-disclosure">
+    <details class="technical-details danger-disclosure"{% if error_section == 'user-delete' %} open{% endif %}>
       <summary>{{ _('Необратимое удаление') }}</summary>
       <div class="technical-details-body">
         <p class="error">{{ _('Физическое удаление необратимо и удаляет учётную запись вместе с доступными связанными данными.') }}</p>
         <form method="post" action="/admin/users/{{ selected_user.id }}/delete" class="user-danger-zone" data-submit-label="{{ _('Удаляем…') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input type="hidden" name="q" value="{{ search }}">
-          <input type="hidden" name="page" value="{{ page }}">
-          <input type="hidden" name="page_size" value="{{ page_size }}">
+          {{ directory_fields('user-delete') }}
           <div class="ui-field"><label for="user-delete-confirmation">{{ _('Введите точный ID для подтверждения') }}</label><input id="user-delete-confirmation" name="delete_confirmation" required autocomplete="off" placeholder="{{ selected_user.id }}"></div>
-          <div class="reauth-fields">
-            <div class="ui-field"><label for="user-delete-password">{{ _('Текущий пароль') }}</label><div class="password-field"><input id="user-delete-password" name="current_password" type="password" autocomplete="current-password"><button type="button" class="password-toggle" aria-pressed="false" aria-label="{{ _('Показать текущий пароль') }}">{{ _('Показать') }}</button></div></div>
-            <div class="ui-field"><label for="user-delete-mfa">{{ _('MFA-код') }}</label><input id="user-delete-mfa" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></div>
-          </div>
-          <button type="submit" class="danger">{{ _('Удалить учётную запись навсегда') }}</button>
+          {{ c.confirm_action('user-delete', _('Подтвердите удаление учётной записи'), account_label) }}
+          <button type="submit"{% if not can_confirm_password and not can_confirm_code %} disabled{% endif %} class="danger">{{ _('Удалить учётную запись навсегда') }}</button>
         </form>
       </div>
     </details>
 
-    <details class="technical-details">
+    <details class="technical-details"{% if error_section == 'user-backup' or error_section.startswith('user-passkey-') %} open{% endif %}>
       <summary>{{ _('Ключи входа и резервные коды') }}</summary>
       <div class="technical-details-body">
         {% for factor in selected_passkeys %}
@@ -204,21 +205,24 @@
           <div class="cardless-note">
             <b>{{ factor.name }}</b>
             <p>{{ _('Идентификатор ключа') }}: <code>{{ (factor.public_id or '')[:16] }}...</code>; AAGUID: <code>{{ credential.get('aaguid', '') }}</code>; {{ _('Транспорты') }}: {{ ', '.join(credential.get('transports') or []) }}; {{ _('Последнее использование') }}: {{ factor.last_used_at or _('нет') }}</p>
-            <form method="post" action="/admin/users/{{ selected_user.id }}/webauthn/{{ factor.id }}/revoke" class="inline-form" data-submit-label="{{ _('Отзываем…') }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" placeholder="{{ _('MFA-код') }}">
-              <button type="submit" class="danger">{{ _('Отозвать ключ входа') }}</button>
+            <form method="post" action="/admin/users/{{ selected_user.id }}/webauthn/{{ factor.id }}/revoke" class="user-action-form" data-submit-label="{{ _('Отзываем…') }}">
+              {{ directory_fields('user-passkey-' ~ factor.id) }}
+              {{ c.confirm_action('user-passkey-' ~ factor.id, _('Подтвердите отзыв ключа входа'), account_label, code_only=true) }}
+              <button type="submit" class="danger"{% if not can_confirm_code %} disabled{% endif %}>{{ _('Отозвать ключ входа') }}</button>
             </form>
           </div>
         {% else %}
           <p class="muted">{{ _('Подтверждённых ключей входа нет.') }}</p>
         {% endfor %}
         <p>{{ _('Резервные коды: остаток') }} {{ selected_backup.get('remaining_count', 0) }}, {{ _('выпуск:') }} {{ selected_backup.get('last_generated_at') or _('нет') }}, {{ _('последнее использование:') }} {{ selected_backup.get('last_used_at') or _('нет') }}.</p>
-        {% if selected_backup.get('created') %}
-          <form method="post" action="/admin/users/{{ selected_user.id }}/backup-codes/revoke" class="inline-form" data-submit-label="{{ _('Отзываем…') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" placeholder="{{ _('MFA-код') }}">
-            <button type="submit" class="danger">{{ _('Отозвать резервные коды') }}</button>
+        {% if selected_backup.get('revocable_count') %}
+          {% if selected_backup.revocable_count > selected_backup.remaining_count %}
+          <p class="field-note">{{ _('Отзыв затронет все неиспользованные коды, включая те, которыми уже нельзя войти.') }}</p>
+          {% endif %}
+          <form method="post" action="/admin/users/{{ selected_user.id }}/backup-codes/revoke" class="user-action-form" data-submit-label="{{ _('Отзываем…') }}">
+            {{ directory_fields('user-backup') }}
+            {{ c.confirm_action('user-backup', _('Подтвердите отзыв резервных кодов'), account_label, code_only=true) }}
+            <button type="submit" class="danger"{% if not can_confirm_code %} disabled{% endif %}>{{ _('Отозвать резервные коды') }}</button>
           </form>
         {% endif %}
       </div>

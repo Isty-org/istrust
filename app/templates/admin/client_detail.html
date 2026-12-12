@@ -13,7 +13,7 @@
 {% call admin_page_header(client.name, help_title=_('Что произойдёт'), help_body=_('Изменение настроек или отключение отзывает коды входа и refresh-токены этого сервиса. Уже выданный access token может действовать до окончания своего срока.'), actions=client_actions, raw_title=true) %}
 <div class="console-client-meta"><span class="status-pill {{ 'ok' if client.is_active else 'off' }}">{{ _('активно') if client.is_active else _('выключено') }}</span><code>{{ client.client_id }}</code><span>{{ _('Создан') }} {{ client.created_at.strftime('%d.%m.%Y') if client.created_at else _('нет') }}</span></div>
 {% endcall %}
-{% if error %}<div class="error" role="alert">{{ _(error) }}</div>{% endif %}
+{% if error and not error_section %}<div class="error" role="alert">{{ _(error) }}</div>{% endif %}
 
 <nav class="console-client-sections" aria-label="{{ _('Разделы сервиса') }}">
   <a href="#client-settings" aria-current="page">{{ _('Настройки') }}</a>{% if operator_console %}<a href="/admin/clients/{{ client.id }}/mail-profile">{{ _('Почта') }}</a>{% endif %}
@@ -65,15 +65,12 @@
   </section>
 
   <section class="card">
-    <h2>{{ _('Подтверждение изменений') }}</h2><p class="field-note">{{ _('После сохранения старые коды и refresh-токены будут отозваны. Проверьте адреса возврата в самом сервисе.') }}</p>
-    <div class="form-grid compact">
-      <label><span class="field-title">{{ _('Текущий пароль администратора') }}</span><input type="password" name="current_password" autocomplete="current-password"></label>
-      <label><span class="field-title">{{ _('Или подтверждённый MFA-код') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
-    </div>
+    <p class="field-note">{{ _('После сохранения старые коды и refresh-токены будут отозваны. Проверьте адреса возврата в самом сервисе.') }}</p>
+    {{ c.confirm_action('client-update', _('Подтвердите изменение настроек'), client.name) }}
   </section>
   <footer class="console-client-save" data-client-save-bar>
     <p role="status" data-client-change-note data-changed="{{ _('Есть несохранённые изменения') }}" data-saved="{{ _('Изменения применятся после подтверждения.') }}">{{ _('Изменения применятся после подтверждения.') }}</p>
-    <div class="button-row"><a class="button secondary" href="/admin/clients/{{ client.id }}">{{ _('Отменить') }}</a><button type="submit" aria-label="{{ _('Сохранить настройки') }}">{{ _('Сохранить') }}</button></div>
+    <div class="button-row"><a class="button secondary" href="/admin/clients/{{ client.id }}">{{ _('Отменить') }}</a><button type="submit"{% if not can_confirm_password and not can_confirm_code %} disabled{% endif %} aria-label="{{ _('Сохранить настройки') }}">{{ _('Сохранить') }}</button></div>
   </footer>
 </form>
 </div>
@@ -96,7 +93,7 @@
 
 {% if operator_console and admin.is_superuser %}{% include "operator_private/console/client_grant.html" %}{% endif %}
 
-<details class="technical-details action-disclosure">
+<details class="technical-details action-disclosure"{% if error_section == 'client-toggle' %} open{% endif %}>
   <summary>{{ _('Отключить') if client.is_active else _('Включить') }} {{ _('сервис') }}</summary>
   <div class="technical-details-body">
     <p class="page-lead">{% if client.is_active %}{{ _('Новые входы и обмены токенов прекратятся; коды и refresh-токены будут отозваны. Уже выданный JWT может действовать до окончания срока.') }}{% else %}{{ _('После включения новые входы снова станут доступны. Ранее отозванные коды и refresh-токены не восстановятся.') }}{% endif %}</p>
@@ -104,14 +101,13 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="is_active" value="{{ 'false' if client.is_active else 'true' }}">
       <label class="inline"><input type="checkbox" name="confirm_action" value="yes" required> <span>{{ _('Подтверждаю изменение состояния этого сервиса') }}</span></label>
-      <label><span class="field-title">{{ _('Текущий пароль') }}</span><input type="password" name="current_password" autocomplete="current-password"></label>
-      <label><span class="field-title">{{ _('Или MFA-код') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
-      <button type="submit" class="{{ 'danger' if client.is_active else 'secondary' }}">{{ _('Отключить сервис') if client.is_active else _('Включить сервис') }}</button>
+      {{ c.confirm_action('client-toggle', _('Подтвердите отключение сервиса') if client.is_active else _('Подтвердите включение сервиса'), client.name) }}
+      <button type="submit"{% if not can_confirm_password and not can_confirm_code %} disabled{% endif %} class="{{ 'danger' if client.is_active else 'secondary' }}">{{ _('Отключить сервис') if client.is_active else _('Включить сервис') }}</button>
     </form>
   </div>
 </details>
 
-<details class="technical-details danger-disclosure">
+<details class="technical-details danger-disclosure"{% if error_section == 'client-delete' %} open{% endif %}>
   <summary>{{ _('Удалить сервис') }}</summary>
   <div class="technical-details-body">
     <p class="page-lead">{{ _('Необратимое действие: сначала отключите сервис. Его настройки, коды входа и refresh-токены будут удалены. Учётные записи пользователей и история аудита сохранятся.') }}</p>
@@ -119,9 +115,8 @@
     <form method="post" action="/admin/clients/{{ client.id }}/delete" class="form-grid" data-submit-label="{{ _('Удаляем…') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label><span class="field-title">{{ _('Введите client_id точно:') }} <code>{{ client.client_id }}</code></span><input name="confirm_client_id" autocomplete="off" required></label>
-      <label><span class="field-title">{{ _('Текущий пароль') }}</span><input type="password" name="current_password" autocomplete="current-password"></label>
-      <label><span class="field-title">{{ _('Или MFA-код') }}</span><input name="mfa_code" inputmode="numeric" autocomplete="one-time-code"></label>
-      <button type="submit" class="danger" {% if client.is_active %}disabled{% endif %}>{{ _('Удалить сервис навсегда') }}</button>
+      {{ c.confirm_action('client-delete', _('Подтвердите удаление сервиса'), client.name) }}
+      <button type="submit" class="danger" {% if client.is_active or (not can_confirm_password and not can_confirm_code) %}disabled{% endif %}>{{ _('Удалить сервис навсегда') }}</button>
     </form>
   </div>
 </details>

@@ -25,10 +25,12 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.datastructures import FormData
 
 from app.audit import normalize_metadata, record_audit
 from app.admin_templates import console_templates
 from app.services.admin_user_directory import load_directory_filter, membership_names
+from app.services.totp_verification import verify_confirmed_totp
 from app.services.admin_sessions import DISPLAY_KEY, lock_current_admin
 from app.services.client_secret_display import prepare_display, take_display
 from app.config import get_settings
@@ -302,7 +304,10 @@ def _user_error_status(exc: Exception) -> int:
     return status.HTTP_400_BAD_REQUEST
 
 
-def _users_url(search: str, page: int, page_size: int, client_id: str = "", view: str = "all") -> str:
+
+def _users_url(
+    search: str, page: int, page_size: int, client_id: str = "", view: str = "all", *, user_id: str = "",
+) -> str:
     params = [("page", str(page)), ("page_size", str(page_size))]
     if search:
         params.insert(0, ("q", search))
@@ -310,7 +315,24 @@ def _users_url(search: str, page: int, page_size: int, client_id: str = "", view
         params.append(("client", client_id))
     if view != "all":
         params.append(("view", view))
-    return "/admin/users?" + urlencode(params)
+    path = f"/admin/users/{user_id}" if user_id else "/admin/users"
+    return path + "?" + urlencode(params)
+
+
+def _user_destination(form: FormData, user_id: str = "") -> str:
+    return _users_url(
+        *_user_page_args(form), client_id=_form_text(form, "client"), view=_form_text(form, "view") or "all",
+        user_id=user_id,
+    )
+
+
+
+def _confirmation_context(db: Session, admin: User, submitted: FormData | None) -> dict[str, bool]:
+    return {
+        "can_confirm_password": bool(admin.password_hash),
+        "can_confirm_code": verify_confirmed_totp(db, admin.id, None, admin=True).configured,
+        "focus_code": bool(submitted and submitted.get("mfa_code") and not submitted.get("current_password")),
+    }
 
 
 
@@ -324,10 +346,17 @@ def _render_users_page(
     page_size: int = ADMIN_USERS_DEFAULT_PAGE_SIZE,
     selected_user: User | None = None,
     edit_values: dict[str, object] | None = None,
+    submitted: FormData | None = None,
+    error_section: str = "",
+    proof_error: bool = False,
     error: str | None = None,
     status_code: int = 200,
 ):
-    directory = load_directory_filter(db, request.query_params)
+    if submitted is not None:
+        search, page, page_size = _user_page_args(submitted)
+        directory = load_directory_filter(db, {key: _form_text(submitted, key) for key in ("client", "view")})
+    else:
+        directory = load_directory_filter(db, request.query_params)
     filters = _user_filters(search) + directory.conditions()
     count_query = select(func.count(User.id))
     if filters:
@@ -350,9 +379,12 @@ def _render_users_page(
         security_users.append(selected_user)
     passkeys_by_user, backup_codes_by_user = _load_user_security_state(db, security_users)
     available_clients = list(db.scalars(select(ClientApplication).order_by(ClientApplication.name, ClientApplication.id)).all()) if selected_user else []
-    assigned_client_ids = set(db.scalars(select(ClientAdminAssignment.client_application_id).where(
-        ClientAdminAssignment.user_id == selected_user.id
-    )).all()) if selected_user else set()
+    if submitted is not None and error_section == "access-update":
+        assigned_client_ids = {str(value) for value in submitted.getlist("client_ids")}
+    else:
+        assigned_client_ids = set(db.scalars(select(ClientAdminAssignment.client_application_id).where(
+            ClientAdminAssignment.user_id == selected_user.id
+        )).all()) if selected_user else set()
 
     page_numbers = range(max(1, page - 2), min(page_count, page + 2) + 1)
     def list_url(number: int) -> str:
@@ -368,6 +400,9 @@ def _render_users_page(
             "admin": admin,
             "users": users,
             "selected_user": selected_user,
+            **(_confirmation_context(db, admin, submitted) if selected_user else {}),
+            "error_section": error_section,
+            "proof_error": proof_error,
             "available_clients": available_clients,
             "assigned_client_ids": assigned_client_ids,
             "passkeys_by_user": passkeys_by_user,
@@ -375,7 +410,7 @@ def _render_users_page(
             "directory": directory,
             "memberships": membership_names(db, [user.id for user in security_users]),
             "directory_url": list_url(page),
-            "user_detail_urls": {user.id: f"/admin/users/{user.id}?{directory_query}" for user in users},
+            "user_detail_urls": {user.id: f"/admin/users/{user.id}?{directory_query}#user-summary" for user in users},
             "user_edit_url": f"/admin/users/{selected_user.id}?{directory_query}&edit=1#user-editor" if selected_user else None,
             "csrf_token": csrf_token(request),
             "flash": _pop_flash(request),
@@ -522,7 +557,6 @@ async def login_post(
         )
     mfa_required = bool(get_setting(db, "admin_require_mfa", False) or user.mfa_required)
     if mfa_required:
-        from app.services.totp_verification import verify_confirmed_totp
         if not verify_confirmed_totp(db, user.id, totp_code, admin=True).factor:
             record_audit(db, action="admin.login.mfa", status="failed", request=request, actor_user_id=user.id)
             db.commit()
@@ -614,6 +648,7 @@ def start_get(
 
 
 
+
 def _account_response(
     request: Request,
     db: Session,
@@ -626,6 +661,7 @@ def _account_response(
 ):
     from app.services.admin_passkey_login import passkeys_enabled
     from app.services.admin_sessions import list_admin_sessions
+    from app.services.device_sessions import browser_session
 
     factors = select(MfaFactor).where(MfaFactor.user_id == admin.id).order_by(MfaFactor.created_at.desc())
     context = {
@@ -637,6 +673,7 @@ def _account_response(
             factors.where(MfaFactor.factor_type == "webauthn", MfaFactor.confirmed.is_(True))
         ).all(),
         "passkey_enabled": passkeys_enabled(db),
+        "own_profile_open": browser_session(db, request, admin) is not None,
         "console_sessions": list_admin_sessions(db, request, admin),
         "setup": setup,
         "error": error,
@@ -940,6 +977,7 @@ async def clients_post(
 def _client_detail_response(
     request: Request, db: Session, admin: User, client: ClientApplication, *,
     error: str | None = None, status_code: int = 200, values: Mapping[str, object] | None = None,
+    error_section: str = "", submitted: FormData | None = None,
 ) -> Response:
     from app.services.client_login_branding import saved_service_brand
     console = component("console")
@@ -947,6 +985,8 @@ def _client_detail_response(
         request, "admin/client_detail.html",
         {"admin": admin, "client": client, "csrf_token": csrf_token(request),
          "flash": _pop_flash(request), "error": error, "edit_values": values or {},
+         "error_section": error_section, "proof_error": bool(error_section),
+         **_confirmation_context(db, admin, submitted),
          **(console.client_mail_context(db, admin, client) if console is not None else {}),
          "service_brand": saved_service_brand(client)},
         status_code=status_code,
@@ -1014,7 +1054,11 @@ async def clients_update(
     ):
         raise HTTPException(status_code=403, detail="Изменять права, grant types и PKCE может только суперадминистратор")
     if not _admin_reauth_ok(admin, str(form.get("current_password") or "") or None, str(form.get("mfa_code") or "") or None, db):
-        return _client_detail_response(request, db, admin, client, error="Подтвердите изменение текущим паролем или MFA-кодом.", status_code=403, values=display_values)
+        return _client_detail_response(
+            request, db, admin, client, error="Подтвердите изменение текущим паролем или MFA-кодом.",
+            error_section="client-update", submitted=form,
+            status_code=403, values=display_values,
+        )
     try:
         values = validate_client_settings(
             name=form_values["name"], client_type=client.client_type,
@@ -1054,7 +1098,12 @@ async def clients_toggle(
     verify_csrf(request, form)
     client = managed_client(db, admin, client_pk, lock=True)
     if not _admin_reauth_ok(admin, str(form.get("current_password") or "") or None, str(form.get("mfa_code") or "") or None, db):
-        raise HTTPException(status_code=403, detail="Подтвердите действие текущим паролем или MFA-кодом")
+        message = "Подтвердите действие текущим паролем или MFA-кодом"
+        if "text/html" not in request.headers.get("accept", ""):
+            raise HTTPException(status_code=403, detail=message)
+        return _client_detail_response(
+            request, db, admin, client, error=message, status_code=403, error_section="client-toggle", submitted=form,
+        )
     intended = str(form.get("is_active") or "")
     if intended not in {"true", "false"} or str(form.get("confirm_action") or "") != "yes":
         raise HTTPException(status_code=400, detail="Явно подтвердите новое состояние сервиса")
@@ -1078,7 +1127,12 @@ async def clients_delete(
     verify_csrf(request, form)
     client = managed_client(db, admin, client_pk, lock=True)
     if not _admin_reauth_ok(admin, str(form.get("current_password") or "") or None, str(form.get("mfa_code") or "") or None, db):
-        raise HTTPException(status_code=403, detail="Подтвердите удаление текущим паролем или MFA-кодом")
+        message = "Подтвердите удаление текущим паролем или MFA-кодом"
+        if "text/html" not in request.headers.get("accept", ""):
+            raise HTTPException(status_code=403, detail=message)
+        return _client_detail_response(
+            request, db, admin, client, error=message, status_code=403, error_section="client-delete", submitted=form,
+        )
     if str(form.get("confirm_client_id") or "") != client.client_id:
         raise HTTPException(status_code=400, detail="Для удаления точно введите client_id сервиса")
     deleted_id = client.client_id
@@ -1145,26 +1199,22 @@ async def user_update(
     db: Annotated[Session, Depends(get_db)],
     admin: Annotated[User, Depends(get_current_admin)],
 ):
+
     form = await request.form()
     verify_csrf(request, form)
     target = db.get(User, user_id)
     if not target:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
 
-    search, page, page_size = _user_page_args(form)
     values = _user_edit_values(form, target)
     current_password = _form_text(form, "current_password") or None
     mfa_code = _form_text(form, "mfa_code") or None
     if not _admin_reauth_ok(admin, current_password, mfa_code, db):
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-update",
             selected_user=target,
             edit_values=values,
+            proof_error=True,
             error="Для изменения подтвердите действие текущим паролем или MFA-кодом.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
@@ -1192,12 +1242,7 @@ async def user_update(
     except (HTTPException, PermissionError, ValueError, IntegrityError) as exc:
         db.rollback()
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-update",
             selected_user=db.get(User, user_id),
             edit_values=values,
             error=_human_user_error(exc),
@@ -1205,7 +1250,7 @@ async def user_update(
         )
 
     _flash(request, "Данные пользователя обновлены")
-    return RedirectResponse(f"/admin/users/{target.id}", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(_user_destination(form, target.id), status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/users/{user_id}/client-access")
@@ -1215,6 +1260,7 @@ async def user_client_access_update(
     db: Annotated[Session, Depends(get_db)],
     admin: Annotated[User, Depends(get_current_admin)],
 ):
+
     form = await request.form()
     verify_csrf(request, form)
     target = db.scalar(select(User).where(User.id == user_id).with_for_update())
@@ -1222,7 +1268,13 @@ async def user_client_access_update(
         raise HTTPException(status_code=404, detail="Пользователь не найден")
     if not _admin_reauth_ok(admin, str(form.get("current_password") or "") or None,
                             str(form.get("mfa_code") or "") or None, db):
-        raise HTTPException(status_code=403, detail="Подтвердите изменение паролем или MFA-кодом")
+        message = "Подтвердите изменение паролем или MFA-кодом"
+        if "text/html" not in request.headers.get("accept", ""):
+            raise HTTPException(status_code=403, detail=message)
+        return _render_users_page(
+            request, db, admin, selected_user=target, submitted=form, error_section="access-update",
+            error=message, proof_error=True, status_code=403,
+        )
     client_ids = [str(value) for value in form.getlist("client_ids")]
     try:
         added, removed = set_client_admin_assignments(db, actor=admin, target=target, client_ids=client_ids)
@@ -1238,7 +1290,7 @@ async def user_client_access_update(
         request,
         translate("Доступ обновлён: добавлено {added}, отозвано {removed}", current_locale(request), added=len(added), removed=len(removed)),
     )
-    return RedirectResponse(f"/admin/users/{target.id}", status_code=303)
+    return RedirectResponse(_user_destination(form, target.id), status_code=303)
 
 
 @router.post("/users/{user_id}/toggle-active")
@@ -1248,33 +1300,23 @@ async def user_toggle(
     db: Annotated[Session, Depends(get_db)],
     admin: Annotated[User, Depends(get_current_admin)],
 ):
+
     form = await request.form()
     verify_csrf(request, form)
     target = db.get(User, user_id)
     if not target:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
 
-    search, page, page_size = _user_page_args(form)
     if target.id == admin.id:
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-toggle",
             selected_user=target,
             error="Нельзя заблокировать или разблокировать текущего администратора.",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     if not _form_bool(form, "confirm_action", "confirm", "confirmation"):
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-toggle",
             selected_user=target,
             error="Подтвердите изменение состояния учётной записи.",
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -1284,13 +1326,9 @@ async def user_toggle(
     mfa_code = _form_text(form, "mfa_code") or None
     if not _admin_reauth_ok(admin, current_password, mfa_code, db):
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-toggle",
             selected_user=target,
+            proof_error=True,
             error="Для изменения состояния подтвердите действие текущим паролем или MFA-кодом.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
@@ -1302,19 +1340,14 @@ async def user_toggle(
     except (HTTPException, PermissionError, ValueError, IntegrityError) as exc:
         db.rollback()
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-toggle",
             selected_user=db.get(User, user_id),
             error=_human_user_error(exc),
             status_code=_user_error_status(exc),
         )
 
     _flash(request, "Состояние учётной записи изменено")
-    return RedirectResponse("/admin/users", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(_user_destination(form), status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/users/{user_id}/delete", response_class=HTMLResponse)
@@ -1324,13 +1357,13 @@ async def user_delete(
     db: Annotated[Session, Depends(get_db)],
     admin: Annotated[User, Depends(get_current_admin)],
 ):
+
     form = await request.form()
     verify_csrf(request, form)
     target = db.get(User, user_id)
     if not target:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
 
-    search, page, page_size = _user_page_args(form)
     confirmation = next(
         (
             _form_text(form, name)
@@ -1341,24 +1374,14 @@ async def user_delete(
     )
     if confirmation != target.id:
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-delete",
             selected_user=target,
             error="Для удаления введите точный ID пользователя. Операция необратима.",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     if target.id == admin.id:
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-delete",
             selected_user=target,
             error="Нельзя удалить текущего администратора.",
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -1368,13 +1391,9 @@ async def user_delete(
     mfa_code = _form_text(form, "mfa_code") or None
     if not _admin_reauth_ok(admin, current_password, mfa_code, db):
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-delete",
             selected_user=target,
+            proof_error=True,
             error="Для удаления подтвердите действие текущим паролем или MFA-кодом.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
@@ -1394,19 +1413,32 @@ async def user_delete(
     except (HTTPException, PermissionError, ValueError, IntegrityError) as exc:
         db.rollback()
         return _render_users_page(
-            request,
-            db,
-            admin,
-            search=search,
-            page=page,
-            page_size=page_size,
+            request, db, admin, submitted=form, error_section="user-delete",
             selected_user=db.get(User, user_id),
             error=_human_user_error(exc),
             status_code=_user_error_status(exc),
         )
 
     _flash(request, "Учётная запись удалена без возможности восстановления")
-    return RedirectResponse("/admin/users", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(_user_destination(form), status_code=status.HTTP_303_SEE_OTHER)
+
+
+
+def _factor_confirmation_error(
+    request: Request, db: Session, admin: User, user: User, form: FormData, section: str,
+) -> Response | None:
+    try:
+        _require_provider_change_mfa(
+            request=request, db=db, admin=admin, mfa_code=str(form.get("mfa_code") or "") or None, force=True,
+        )
+    except HTTPException as exc:
+        if exc.status_code != 403 or "text/html" not in request.headers.get("accept", ""):
+            raise
+        return _render_users_page(
+            request, db, admin, selected_user=user, submitted=form, error_section=section,
+            error=str(exc.detail), proof_error=True, status_code=403,
+        )
+    return None
 
 
 @router.post("/users/{user_id}/webauthn/{factor_id}/revoke")
@@ -1422,13 +1454,9 @@ async def user_webauthn_revoke(
     from app.services.admin_sessions import lock_factor_target
     from app.services.mfa_writes import check_removal
     admin, user = lock_factor_target(db, request, admin, user_id)
-    _require_provider_change_mfa(
-        request=request,
-        db=db,
-        admin=admin,
-        mfa_code=str(form.get("mfa_code") or "") or None,
-        force=True,
-    )
+    error = _factor_confirmation_error(request, db, admin, user, form, f"user-passkey-{factor_id}")
+    if error is not None:
+        return error
     factor = db.execute(
         select(MfaFactor).where(
             MfaFactor.id == factor_id,
@@ -1455,7 +1483,7 @@ async def user_webauthn_revoke(
     )
     db.commit()
     _flash(request, "Passkey пользователя отозван")
-    return RedirectResponse("/admin/users", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(_user_destination(form), status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/users/{user_id}/backup-codes/revoke")
@@ -1469,13 +1497,9 @@ async def user_backup_codes_revoke(
     verify_csrf(request, form)
     from app.services.admin_sessions import lock_factor_target
     admin, user = lock_factor_target(db, request, admin, user_id)
-    _require_provider_change_mfa(
-        request=request,
-        db=db,
-        admin=admin,
-        mfa_code=str(form.get("mfa_code") or "") or None,
-        force=True,
-    )
+    error = _factor_confirmation_error(request, db, admin, user, form, "user-backup")
+    if error is not None:
+        return error
     now = utcnow()
     revoked_count = 0
     for row in db.execute(
@@ -1497,7 +1521,7 @@ async def user_backup_codes_revoke(
     )
     db.commit()
     _flash(request, "Резервные коды пользователя отозваны")
-    return RedirectResponse("/admin/users", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(_user_destination(form), status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/providers", response_class=HTMLResponse)

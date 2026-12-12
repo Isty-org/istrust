@@ -1,8 +1,7 @@
 
 {% set selected_keys = passkeys_by_user.get(selected_user.id, []) %}
 {% set selected_codes = backup_codes_by_user.get(selected_user.id, {}) %}
-<aside class="card console-user-summary" aria-label="{{ _('Карточка пользователя') }}">
-  {% import "admin/_components.html" as c with context %}
+<aside class="card console-user-summary" id="user-summary" tabindex="-1" aria-label="{{ _('Карточка пользователя') }}">
   <header><span class="console-avatar" aria-hidden="true">{{ (selected_user.username or selected_user.email or selected_user.id)[:2] | upper }}</span><div><h2>{{ selected_user.username or selected_user.email or selected_user.id }}</h2><span class="status-pill {{ 'ok' if selected_user.is_active else 'off' }}">{{ _('активен') if selected_user.is_active else _('заблокирован') }}</span></div></header>
   <dl class="console-user-facts">
     <dt>{{ _('Почта') }}</dt><dd>{{ selected_user.email or _('нет') }}{% if selected_user.email_verified %} · {{ _('подтверждён') }}{% endif %}</dd>
@@ -13,6 +12,5 @@
   </dl>
   <section><h3>{{ _('Защита') }}</h3><div class="console-status-stack"><span class="status-pill {{ 'ok' if selected_keys else 'off' }}">{{ _('Ключи входа') }} · {{ selected_keys | length }}</span><span class="status-pill {{ 'ok' if selected_codes.get('remaining_count', 0) else 'warn' }}">{{ _('Резервные коды') }} · {{ selected_codes.get('remaining_count', 0) }}</span><span class="status-pill {{ 'info' if selected_user.mfa_required else 'off' }}">MFA · {{ _('обязателен') if selected_user.mfa_required else _('не обязателен') }}</span></div></section>
   <section><h3>{{ _('Действия') }}</h3><a class="button secondary" href="{{ user_edit_url }}">{{ _('Управление пользователем') }}</a><a href="/admin/audit?actor={{ selected_user.id | urlencode }}">{{ _('События в аудите') }}</a><p class="field-note">{{ _('Изменение данных, блокировка и удаление требуют повторного подтверждения паролем или MFA. Удаление необратимо.') }}</p></section>
-  <fieldset disabled class="console-deferred console-deferred-actions"><legend>{{ _('Планируется') }}</legend><button type="button" class="secondary" disabled>{{ _('Завершить все сеансы') }}</button><button type="button" class="secondary" disabled>{{ _('Сбросить второй шаг') }}</button></fieldset>
   <a href="{{ directory_url }}">← {{ _('К списку пользователей') }}</a>
 </aside>

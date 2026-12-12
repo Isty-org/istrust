@@ -9,7 +9,16 @@
   <div class="account-services">
     {% for item in services %}{% set client = item.client %}
     <article class="ui-panel account-service{% if not item.first_seen_at and not item.consent %} account-service-unopened{% endif %}" data-service="{{ client.id }}">
-      <header class="account-service-heading">{% if client.login_logo_dark %}<img src="{{ client.login_logo_dark }}" alt="{{ client.name }}" width="94" height="36">{% else %}<h2>{{ client.name }}</h2>{% endif %}<span class="account-tag">{{ _('Доступ отозван') if item.consent and item.consent.revoked_at else _('Подключён') if item.first_seen_at or item.consent else _('Ещё не открывали') }}</span></header>
+      <header class="account-service-heading">
+        {% if client.login_logo_dark %}<img src="{{ client.login_logo_dark }}" alt="{{ client.name }}" width="94" height="36">{% else %}<h2>{{ client.name }}</h2>{% endif %}
+        <span class="account-tag">
+          {% if item.granted_at %}{{ _('Согласие выдано') }}
+          {% elif item.revoked_at and not item.login_after_revoke %}{{ _('Доступ отозван') }}
+          {% elif item.last_login_at %}{{ _('Вы входили') }}
+          {% elif item.first_seen_at or item.consent %}{{ _('Нет сохранённого согласия') }}
+          {% else %}{{ _('Ещё не открывали') }}{% endif %}
+        </span>
+      </header>
       {% if client.login_description %}<p class="account-mono">{{ client.login_description }}</p>{% endif %}
       {% if client.display_domain %}<p class="ui-muted account-mono">{{ client.display_domain }}</p>{% endif %}
       {% if item.last_login_at %}<p class="ui-muted account-service-time">{{ _('Последний вход') }}: <time datetime="{{ item.last_login_at.isoformat() }}">{{ item.last_login_at.strftime('%d.%m.%Y %H:%M') }} UTC</time></p>

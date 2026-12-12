@@ -1,32 +1,48 @@
 
+
 {% from 'admin/_passkey_action.html' import action with context %}
+{% set can_manage = admin.password_hash or confirmed_totp %}
+{% macro confirmation_fields() -%}
+  {% if admin.password_hash %}
+  <label>{{ _('Ваш пароль администратора') }}<input name="current_password" type="password" autocomplete="current-password"{% if not confirmed_totp %} required{% endif %}></label>
+  {% endif %}
+  {% if confirmed_totp %}
+  <label>{{ _('Или ваш код из приложения') if admin.password_hash else _('Ваш код из приложения') }}<input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"{% if not admin.password_hash %} required{% endif %}></label>
+  {% endif %}
+{%- endmacro %}
 <div class="console-account-method-content console-account-passkeys" aria-labelledby="admin-passkeys-title">
   <h3 id="admin-passkeys-title">{{ _('Ключи входа') }}</h3>
-  <p class="page-lead">{{ _('Passkey с PIN-кодом или биометрией достаточно для входа в консоль. Изменения сервиса по-прежнему подтверждаются паролем или кодом из приложения.') }}</p>
+  <p class="page-lead">{{ _('Для входа в консоль достаточно ключа с PIN-кодом или биометрией.') }}</p>
   {% for key in passkeys %}
   <article class="admin-passkey-record">
     <div><h3>{{ key.name }}</h3><p class="field-note">{{ _('Добавлен') }} · {{ key.created_at.strftime('%Y-%m-%d') }}{% if key.last_used_at %} · {{ _('Последний вход') }} {{ key.last_used_at.strftime('%Y-%m-%d') }}{% endif %}</p></div>
+    {% if can_manage %}
     <details><summary>{{ _('Управлять ключом') }}</summary>
       <form method="post" action="/admin/account/passkeys/{{ key.id }}/rename" class="form-grid">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label>{{ _('Название') }}<input name="name" value="{{ key.name }}" maxlength="120" required></label>
-        <label>{{ _('Текущий пароль') }}<input name="current_password" type="password" autocomplete="current-password"></label>
-        <label>{{ _('TOTP-код') }}<input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+        {{ confirmation_fields() }}
         <div class="button-row"><button type="submit">{{ _('Сохранить название') }}</button><button type="submit" class="danger" formaction="/admin/account/passkeys/{{ key.id }}/revoke" formnovalidate>{{ _('Отозвать ключ') }}</button></div>
       </form>
     </details>
+    {% endif %}
   </article>
   {% else %}<p>{{ _('Ключи входа пока не добавлены.') }}</p>{% endfor %}
-  {% if passkey_enabled %}
-  <details class="admin-passkey-enroll"><summary>{{ _('Добавить passkey') }}</summary>
-    <p class="field-note">{{ _('Подтвердите добавление текущим паролем или кодом из приложения. Затем создайте ключ с PIN-кодом или биометрией.') }}</p>
+  {% if not can_manage %}
+    {% if passkey_enabled and passkeys | rejectattr('credential.account_only') | list %}
+    <p class="field-note"><a href="#admin-account-totp">{{ _('Чтобы управлять ключами входа, настройте код из приложения.') }}</a></p>
+    {% else %}
+    <p class="field-note">{{ _('Нет доступного способа подтверждения. Обратитесь к администратору сервиса.') }}</p>
+    {% endif %}
+  {% elif passkey_enabled %}
+  <p class="field-note" data-passkey-unavailable>{{ _('Для добавления ключа нужен браузер с поддержкой passkey и включённым JavaScript.') }}</p>
+  <details class="admin-passkey-enroll" hidden><summary>{{ _('Добавить passkey') }}</summary>
+    <p class="field-note">{{ _('Подтвердите, что это вы. Затем создайте ключ с PIN-кодом или биометрией.') }}</p>
     <form method="post" action="/admin/account/passkeys/options" class="form-grid" data-admin-passkey-registration>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>{{ _('Название ключа') }}<input name="name" maxlength="120" autocomplete="off"></label>
-      <label>{{ _('Текущий пароль') }}<input name="current_password" type="password" autocomplete="current-password"></label>
-      <label>{{ _('TOTP-код') }}<input name="mfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+      {{ confirmation_fields() }}
       {{ action('register', _('Создать passkey')) }}
-      <noscript><p class="field-note">{{ _('Для passkey нужен JavaScript и поддерживающий его браузер. Вход по паролю и настройка TOTP доступны без JavaScript.') }}</p></noscript>
     </form>
   </details>
   {% else %}<p class="field-note">{{ _('Добавление passkey сейчас отключено.') }}</p>{% endif %}

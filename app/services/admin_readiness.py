@@ -49,6 +49,8 @@ def backup_code_admin_state(rows: list[BackupCode]) -> dict[str, object]:
     return {
         "created": bool(active_rows),
         "remaining_count": available_count,
+
+        "revocable_count": sum(row.used_at is None for row in active_rows),
         "last_generated_at": max(generated_dates) if generated_dates else None,
         "last_used_at": max(used_dates) if used_dates else None,
     }

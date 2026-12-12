@@ -26,10 +26,14 @@
   </section>
   {% if page > 1 or has_next %}<nav class="ui-actions" aria-label="{{ _('Страницы сеансов') }}">{% if page > 1 %}<a class="button secondary" href="/ui/sessions?page={{ page - 1 }}&amp;history={{ 'true' if history else 'false' }}">{{ _('Предыдущая') }}</a>{% endif %}{% if has_next %}<a class="button secondary" href="/ui/sessions?page={{ page + 1 }}&amp;history={{ 'true' if history else 'false' }}">{{ _('Следующая') }}</a>{% endif %}</nav>{% endif %}
   {% if not history %}
+  {% if others_count %}
   <section class="ui-panel device-bulk">
     <div><h2>{{ _('Выйти везде, кроме этого устройства') }}</h2><p class="ui-muted">{{ _('Сервисы на других устройствах попросят войти заново.') }}</p></div>
-    <form action="/ui/sessions/revoke-others" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="button danger"{% if not others_count %} disabled{% endif %}>{{ _(end_sessions_label).format(count=others_count) }}</button></form>
+    <form action="/ui/sessions/revoke-others" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="button danger">{{ _(end_sessions_label).format(count=others_count) }}</button></form>
   </section>
+  {% else %}
+  <p class="ui-muted">{{ _('Вы вошли только на этом устройстве.') }}</p>
+  {% endif %}
   <p class="ui-note device-revoke-note">{{ _('В отдельных сервисах уже выданный доступ действует до окончания своего срока.') }}</p>
   <a class="device-history-link" href="/ui/sessions?history=true">{{ _('История сеансов') }}</a>
   {% endif %}

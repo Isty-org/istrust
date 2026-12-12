@@ -43,6 +43,43 @@
 <span class="status-pill {{ copy.status_class(status) }}" role="status">{{ _(label or status) }}</span>
 {%- endmacro %}
 
+
+{% macro confirm_action(key, title, target, hint='', code_only=false) -%}
+{% set allow_password = can_confirm_password and not code_only %}
+{% set failed = error_section == key and proof_error %}
+{% set prefer_code = can_confirm_code and (focus_code or not allow_password) %}
+<fieldset class="console-confirmation" aria-describedby="{{ key }}-hint">
+  <legend>{{ title }} · <bdi>{{ target }}</bdi></legend>
+  <p class="field-note" id="{{ key }}-hint">
+    {% if allow_password and can_confirm_code %}{{ _('Выберите один способ подтверждения.') }}
+    {% elif allow_password or can_confirm_code %}{{ _('Подтвердите, что это вы.') }}
+    {% else %}<a href="/admin/account#console-account-signin">{{ _('Настройте код из приложения в своём аккаунте администратора.') }}</a>{% endif %}
+    {{ hint }}
+  </p>
+  {% if failed %}
+    <p class="error" id="{{ key }}-error" role="alert"{% if not can_confirm_code and not allow_password %} tabindex="-1" autofocus{% endif %}>
+      {{ _('Не удалось подтвердить действие. Проверьте введённые данные и повторите попытку.') }}
+    </p>
+  {% endif %}
+  <div class="reauth-fields">
+    {% if allow_password %}
+    <div class="ui-field">
+      <label for="{{ key }}-password">{{ _('Ваш пароль администратора') }}</label>
+      <input id="{{ key }}-password" name="current_password" type="password" autocomplete="current-password"
+             {% if failed and not prefer_code %}autofocus aria-invalid="true" aria-describedby="{{ key }}-error"{% endif %}>
+    </div>
+    {% endif %}
+    {% if can_confirm_code %}
+    <div class="ui-field">
+      <label for="{{ key }}-mfa">{{ _('Или ваш код из приложения') if allow_password else _('Ваш код из приложения') }}</label>
+      <input id="{{ key }}-mfa" name="mfa_code" inputmode="numeric" autocomplete="one-time-code"
+             {% if failed and prefer_code %}autofocus aria-invalid="true" aria-describedby="{{ key }}-error"{% endif %}>
+    </div>
+    {% endif %}
+  </div>
+</fieldset>
+{%- endmacro %}
+
 {% macro deferred_button(label, secondary=true) -%}
 <span class="console-planned-control"><button type="button" class="{% if secondary %}secondary{% endif %} console-deferred-button" disabled aria-disabled="true">{{ _(label) }}</button><small class="console-planned-label">{{ _('Планируется') }}</small></span>
 {%- endmacro %}

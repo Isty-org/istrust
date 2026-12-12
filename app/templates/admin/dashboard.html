@@ -11,9 +11,6 @@
   <a class="card console-health" href="/admin/crypto"><span class="status-pill info">{{ _('Настройки') }}</span><strong>{{ _('Ключи подписи') }}</strong><span class="console-table-sub">RS256 · <code>{{ signing_key_id }}</code></span></a>
 </section>
 
-<section class="console-overview-metrics" aria-label="{{ _('Основные показатели') }}">
-  {% for label in ['Входы за 24 часа', 'Новые аккаунты', 'Неудачные входы'] %}<div class="card console-deferred" aria-disabled="true"><p class="console-mono">{{ _(label) }}</p><p class="console-metric-number">—</p><span class="console-planned-label">{{ _('Планируется') }}</span></div>{% endfor %}
-</section>
 <details class="technical-details console-overview-details console-database-counts"><summary>{{ _('Показатели базы') }}</summary><section class="console-overview-metrics console-overview-live-counts">
   {% for key, label in [('users', _('Пользователи')), ('clients', _('Сервисы')), ('providers', _('Провайдеры')), ('audit', _('События аудита'))] %}
   <div class="card"><p class="console-mono">{{ label }}</p><p class="console-metric-number">{{ counts[key] }}</p><span class="console-table-sub">{{ _('Всего в базе') }}</span></div>
