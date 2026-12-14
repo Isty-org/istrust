@@ -10,7 +10,7 @@ import hmac
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, cast
+from typing import Any
 
 import jwt
 import pyotp
@@ -19,6 +19,8 @@ from app.config import get_settings
 from app.models import ClientApplication, User
 from app.services.ciphertexts import decrypt_secret as decrypt_secret, encrypt_secret as encrypt_secret
 from app.services.jwt_keys import JwtKeyConfigurationError, JwtKeyStore as JwtKeyStore
+from app.services.jwt_policy import lookup_id
+from app.services.service_signatures import sign_service, verify_service
 from app.services.oidc_claims import access_verification, identity_claims
 from app.services.password_hashing import hash_password as hash_password
 from app.services.password_hashing import hash_user_password as hash_user_password
@@ -202,29 +204,21 @@ def create_client_access_token(*, client: ClientApplication, scopes: list[str], 
         "typ": "access",
         "roles": ["service"],
     }
-    return key_store.sign(claims)
+    return sign_service(key_store, client.client_id, claims)
 
 
 
 def decode_token(token: str, *, audience: str | None = None) -> dict[str, Any]:
     """Validate the issuer envelope. Access rights still require current_access."""
-    options = {
-        "require": ["iss", "aud", "sub", "iat", "nbf", "exp", "typ"],
-        "verify_aud": audience is not None,
-        "strict_aud": True,
-    }
     try:
-        header = jwt.get_unverified_header(token)
-        kid = header.get("kid")
-        if not isinstance(kid, str) or not kid or header != {"kid": kid, "alg": "RS256", "typ": "JWT"}:
-            raise jwt.InvalidTokenError("Unexpected token header")
-        decoded = jwt.decode_complete(
-            token, key_store.verification_key(kid), algorithms=["RS256"], issuer=settings.public_base_url,
-            audience=audience, options=cast(Any, options),
-        )
+        kid = lookup_id(token)
+        binding = key_store.verification_binding(kid)
+        if binding is not None:
+            payload = binding.verify(token, issuer=settings.public_base_url, audience=audience)
+        else:
+            payload = verify_service(key_store, kid, token, issuer=settings.public_base_url, audience=audience)
     except (TypeError, ValueError, OverflowError) as exc:
         raise jwt.InvalidTokenError("Invalid token format") from exc
-    payload = cast(dict[str, Any], decoded["payload"])
     if (not isinstance(payload["aud"], str) or not payload["aud"]
             or not isinstance(payload["sub"], str) or not payload["sub"]
             or payload["typ"] not in ("id", "access")

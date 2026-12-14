@@ -17,6 +17,7 @@ accounts stay in your PostgreSQL database.
 | Add another product | Single sign-on, separate client settings and a consent screen for the data each app requests. |
 | Make it yours | Your name, logo and SMTP provider. English and Russian sign-in pages. |
 | Give people a choice | Email codes, passwords, passkeys and optional two-factor authentication. |
+| Plan your post-quantum migration | [Try a hybrid HTTPS connection](https/README.md) and verify what your own installation uses. |
 
 ## Run the demo
 
@@ -86,6 +87,21 @@ plan a separate installation with HTTPS, persistent keys, backups and your own
 registration documents. Start with the [operator guide](docs/operator-configuration.md).
 
 [Registration](docs/registration-documents.md) · [Email](docs/transactional-mail.md) · [Database upgrades](docs/database-migrations.md) · [Security and support](SECURITY.md)
+
+## Check post-quantum support
+
+Keep the demo as it is. When you are ready to run on your own domain, choose
+the parts that match your infrastructure. Existing accounts keep their sign-in methods.
+
+| Component | What you can verify |
+| --- | --- |
+| HTTPS | [Run the isolated Caddy example](https/README.md) for hybrid X25519MLKEM768 and a classical client. Check the actual connection at your proxy. Certificate signatures are separate. |
+| Service tokens | [Enable ML-DSA-44 for a compatible service](docs/service-signatures.md). RS256 remains the default, including for ID tokens. |
+| Passkeys | Keep existing credentials. The browser and authenticator determine which algorithms they support. |
+| Recovery | Your deployment controls backup encryption, signatures and restore checks. |
+
+The [cryptography report](docs/crypto-observations.md) shows the scope and date of each check.
+An installation without local evidence starts with unverified results.
 
 ## Stop, restart or diagnose
 

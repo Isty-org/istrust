@@ -43,3 +43,13 @@ Resource servers must check token signatures, permitted algorithms, issuer,
 audience, purpose, scope and expiry. Offline JWT validation cannot detect early
 revocation by itself. Use online authorization checks for operations that require
 the current account, session or consent state.
+
+## Post-quantum coverage
+
+Use [NIST transition guidance](https://csrc.nist.gov/pubs/ir/8547/final) to
+prioritize the information you need to protect. The [HTTPS example](https/README.md)
+checks key agreement for a particular connection. Certificate signatures and
+other proxy hops have independent requirements. The [service signature profile](docs/service-signatures.md)
+is opt-in per client. Your operators manage backup encryption, key custody and
+restore tests. The [local report](docs/crypto-observations.md) displays supplied
+observations only. Each deployment needs its own evidence.

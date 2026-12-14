@@ -15,13 +15,13 @@ from threading import Lock
 from types import MappingProxyType
 from typing import Any
 
-import jwt
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from jwt.algorithms import RSAAlgorithm
 
 from app.config import Settings
+from app.services.jwt_policy import ID_SIGNING_ALGORITHM, KeyBinding
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _PEM_LIMIT = 64 * 1024
@@ -108,7 +108,7 @@ def _private_pem(key: rsa.RSAPrivateKey) -> bytes:
 
 
 def _jwk(key: rsa.RSAPublicKey, kid: str) -> dict[str, Any]:
-    return {**json.loads(RSAAlgorithm.to_jwk(key)), "kid": kid, "use": "sig", "alg": "RS256"}
+    return {**json.loads(RSAAlgorithm.to_jwk(key)), "kid": kid, "use": "sig", "alg": ID_SIGNING_ALGORITHM}
 
 
 @dataclass(frozen=True)
@@ -281,14 +281,11 @@ class JwtKeyStore:
 
     def sign(self, claims: dict[str, Any]) -> str:
         current = self.snapshot()
-        return jwt.encode(claims, current.private_key, algorithm="RS256",
-                          headers={"kid": current.active_kid, "typ": "JWT"})
+        return KeyBinding(current.active_kid, current.private_key).encode(claims)
 
-    def verification_key(self, kid: str) -> rsa.RSAPublicKey:
+    def verification_binding(self, kid: str) -> KeyBinding | None:
         key = self.snapshot().public_keys.get(kid)
-        if key is None:
-            raise jwt.InvalidTokenError("Unknown signing key")
-        return key
+        return KeyBinding(kid, key) if key is not None else None
 
     def jwks(self) -> dict[str, Any]:
         return {"keys": [_jwk(key, kid) for kid, key in self.snapshot().public_keys.items()]}

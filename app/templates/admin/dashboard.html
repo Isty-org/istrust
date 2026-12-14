@@ -8,7 +8,12 @@
   <a class="card console-health" href="/admin/auth-methods"><span class="status-pill {{ 'ok' if readiness.enabled_methods else 'off' }}">{{ _('настроено') if readiness.enabled_methods else _('не настроено') }}</span><strong>{{ _('Вход') }}</strong><span class="console-table-sub">{{ _('Выбрано способов:') }} {{ readiness.enabled_methods | length }}</span></a>
   <a class="card console-health" href="/admin/mail"><span class="status-pill {{ 'ok' if mail_status == 'mail_active' else 'warn' }}">{{ _('опубликовано') if mail_status == 'mail_active' else _('нужна проверка') }}</span><strong>{{ _('Почта') }}</strong><span class="console-table-sub">{{ _(copy.mail_readiness_label(mail_status)) }}</span></a>
   <a class="card console-health" href="/admin/sms"><span class="status-pill {{ 'ok' if readiness.published_sms else 'off' }}">{{ _('опубликовано') if readiness.published_sms else _('не опубликовано') }}</span><strong>SMS</strong><span class="console-table-sub">{{ _('Опубликовано провайдеров:') }} {{ readiness.published_sms }}</span></a>
-  <a class="card console-health" href="/admin/crypto"><span class="status-pill info">{{ _('Настройки') }}</span><strong>{{ _('Ключи подписи') }}</strong><span class="console-table-sub">RS256 · <code>{{ signing_key_id }}</code></span></a>
+  <a class="card console-health" href="/admin/crypto">
+    <span class="status-pill {{ signing_observation.tone }}">JWT · {{ _(signing_observation.label) }}</span>
+    <strong>{{ _('Ключи подписи') }}</strong>
+    <span class="console-table-sub">{{ _('По умолчанию') }} · RS256 · <code>{{ signing_key_id }}</code></span>
+    <span class="console-crypto-link">{{ _('Постквантовая защита') }} <span aria-hidden="true">→</span></span>
+  </a>
 </section>
 
 <details class="technical-details console-overview-details console-database-counts"><summary>{{ _('Показатели базы') }}</summary><section class="console-overview-metrics console-overview-live-counts">

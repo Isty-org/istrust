@@ -1647,6 +1647,105 @@ label.inline,
   color: var(--trust-danger);
 }
 
+
+.console-crypto-link {
+  color: var(--provider-violet-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.console-crypto-report {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#crypto-profiles table:not(:has(.console-empty)) {
+  min-width: 820px;
+}
+
+.console-crypto-report > h2 {
+  margin: 0;
+}
+
+.console-crypto-report > p, .console-crypto-row dl, .console-crypto-row p {
+  margin: 8px 0 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.console-crypto-report > p, .console-crypto-row dt {
+  color: var(--provider-muted);
+}
+
+.console-crypto-row {
+  border-top: 1px solid var(--provider-line);
+}
+
+.console-crypto-row > summary {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 50px;
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.console-crypto-row > summary::-webkit-details-marker {
+  display: none;
+}
+
+.console-crypto-row > summary::before {
+  content: '▸';
+  color: var(--provider-violet-ink);
+}
+
+.console-crypto-row[open] > summary::before {
+  content: '▾';
+}
+
+.console-crypto-row dl {
+  display: grid;
+  grid-template-columns: minmax(116px, 20%) minmax(0, 1fr);
+  gap: 6px 12px;
+}
+
+.console-crypto-row dd {
+  margin: 0;
+}
+
+.console-crypto-row p {
+  padding: 12px 16px;
+  background: var(--provider-chip);
+  border-radius: 12px;
+}
+
+@media (max-width: 720px) {
+  #crypto-profiles table:has(.console-empty) thead {
+    display: none;
+  }
+
+  .console-crypto-row > summary {
+    grid-template-columns: 14px minmax(0, 1fr);
+  }
+
+  .console-crypto-row .status-pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .console-crypto-row dl {
+    display: block;
+  }
+
+  .console-crypto-row dt {
+    margin-top: 8px;
+  }
+}
+
 .table-scroller {
   max-width: 100%;
   overflow-x: auto;

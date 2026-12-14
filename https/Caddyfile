@@ -1,0 +1,28 @@
+
+{
+  log default {
+    format filter {
+      wrap json
+      fields {
+        request>uri delete
+        request>orig_uri delete
+        uri delete
+        request>headers delete
+        resp_headers delete
+        headers delete
+      }
+    }
+  }
+}
+
+{$ISTRUST_DOMAIN} {
+  encode zstd gzip
+  @emailVerification path /ui/verify-email
+  header @emailVerification {
+    Cache-Control "no-store"
+    Referrer-Policy "no-referrer"
+    X-Robots-Tag "noindex, nofollow"
+    defer
+  }
+  reverse_proxy istrust:8080
+}

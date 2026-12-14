@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     interface_logo_path: str | None = Field(default=None, validation_alias="INTERFACE_LOGO_PATH")
     support_email: EmailStr | None = Field(default=None, validation_alias="SUPPORT_EMAIL")
 
+    crypto_observations_file: str | None = Field(default=None, validation_alias="CRYPTO_OBSERVATIONS_FILE")
+
     @field_validator("support_email", mode="before")
     @classmethod
     def optional_support_email(cls, value: object) -> object:
@@ -95,6 +97,8 @@ class Settings(BaseSettings):
     jwt_key_id: str = Field(default="default-2026-01", validation_alias="JWT_KEY_ID")
     jwt_key_ring_file: str | None = Field(default=None, validation_alias="JWT_KEY_RING_FILE")
 
+    jwt_mldsa_profile_file: str | None = Field(default=None, validation_alias="JWT_MLDSA_PROFILE_FILE")
+
     cors_origins: str | None = Field(default=None, validation_alias="CORS_ORIGINS")
     cookie_secure: bool = Field(default=False, validation_alias="COOKIE_SECURE")
     cookie_domain: str | None = Field(default=None, validation_alias="COOKIE_DOMAIN")
@@ -153,6 +157,13 @@ class Settings(BaseSettings):
     @classmethod
     def strip_trailing_slash(cls, value: str) -> str:
         return value.rstrip("/")
+
+    @field_validator("jwt_mldsa_profile_file")
+    @classmethod
+    def require_service_profile_path(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("JWT_MLDSA_PROFILE_FILE must be a path or unset")
+        return value
 
     @property
     def is_production(self) -> bool:
