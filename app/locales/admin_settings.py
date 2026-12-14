@@ -186,7 +186,9 @@ EN: dict[str, str] = {
     "успех:": "Success:",
 
     # Cryptographic profiles and system-owned page copy.
-    "{provider_name} не реализует ГОСТ-алгоритмы и не хранит закрытые ключи. Здесь фиксируются только внешние профили, ссылки на ключи/сертификаты и результаты проверок сертифицированного средства.": "{provider_name} does not implement GOST algorithms or store private keys. This section records only external profiles, key and certificate references, and verification results for certified cryptographic tools.",
+    "Отчёт о защите показывает результаты отдельных проверок. Профили ГОСТ используются для операций с внешним поставщиком.": (
+        "The report shows individual checks. GOST profiles cover operations with an external provider."
+    ),
     "{provider_name} подставляет профиль оператора в шаблоны документов. Это не юридическое заключение, но хорошая основа для внутренней папки.": "{provider_name} fills document templates with the operator profile. This is not legal advice, but it provides a useful foundation for your internal records.",
     "hsm://slot/cert или vault://...": "hsm://slot/cert or vault://...",
     "hsm://slot/key или vault://...": "hsm://slot/key or vault://...",

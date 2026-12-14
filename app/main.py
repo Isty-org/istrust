@@ -50,6 +50,7 @@ from app.localization import (
 from app.models import IdentityProvider, SmsProvider
 from app.services.mail_readiness import inspect_mail
 from app.services.jwt_keys import JwtKeyConfigurationError
+from app.services.service_signatures import service_signatures
 from app.services.secret_versions import SecretConfigurationError, validate_secret_versions
 from app.services.ciphertexts import CipherKeyUnavailable
 from app.services.password_policy import PasswordPolicyError
@@ -88,6 +89,7 @@ def production_readiness_issues() -> list[dict[str, str]]:
                            "message": "Не удалось проверить версии ключей аутентификации."})
     try:
         security.key_store.snapshot()
+        service_signatures(security.key_store)
     except JwtKeyConfigurationError:
         issues.append({"code": "jwt_signing_keys_unavailable",
                        "message": "Не удалось проверить ключи подписи JWT."})

@@ -51,6 +51,8 @@ from app.services.device_sessions import browser_session, locked_session, lock_o
 from app.services.oauth_access import current_access
 from app.services.oidc_claims import identity_claims, introspection_claims
 from app.services.jwks_response import public_key_response
+from app.services.jwt_policy import ID_SIGNING_ALGORITHM
+from app.services.service_signatures import service_signatures
 from app.services.ui_identity import session_user
 from app.services.auth_tokens import RefreshFailure, refresh_channel, refresh_is_live, rotate_refresh_token
 from app.services.client_grants import authenticate_client
@@ -135,7 +137,7 @@ def openid_configuration() -> dict[str, object]:
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token", "client_credentials"],
         "subject_types_supported": ["public"],
-        "id_token_signing_alg_values_supported": ["RS256"],
+        "id_token_signing_alg_values_supported": [ID_SIGNING_ALGORITHM],
         "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
         "code_challenge_methods_supported": ["S256"],
         "prompt_values_supported": list(SUPPORTED_PROMPTS),
@@ -160,6 +162,15 @@ def openid_configuration() -> dict[str, object]:
 @router.get("/.well-known/jwks.json")
 def jwks(request: Request) -> Response:
     return public_key_response(request, key_store.jwks())
+
+
+
+@router.get("/.well-known/service-jwks.json", include_in_schema=False)
+def service_jwks(request: Request) -> Response:
+    profile = service_signatures(key_store)
+    if profile is None:
+        raise HTTPException(status_code=404)
+    return public_key_response(request, {"keys": profile.published})
 
 
 

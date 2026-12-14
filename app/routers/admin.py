@@ -111,6 +111,7 @@ from app.services.admin_configuration import (
 )
 from app.services.admin_users import delete_account, set_account_active, update_account
 from app.services.password_assignment import new_password_hash
+from app.services.admin_crypto_readiness import crypto_observations
 from app.services.admin_dashboard import console_overview
 from app.services.admin_access import managed_client, managed_clients, set_client_admin_assignments
 from app.operator_runtime import component
@@ -582,6 +583,7 @@ def logout(request: Request, db: Annotated[Session, Depends(get_db)]):
 
 
 @router.get("/dashboard", response_class=HTMLResponse)
+
 def dashboard(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
@@ -603,6 +605,7 @@ def dashboard(
             "counts": counts,
             "overview": console_overview(db),
             "signing_key_id": signing_key_id_for_display(),
+            "signing_observation": crypto_observations(settings)["jwt"],
             "readiness": readiness,
 
             "mail_status": mail_readiness(db),
@@ -2831,6 +2834,9 @@ def crypto_get(
             "last_checks": last_checks,
             "check_details": {row.id: normalize_metadata(row.details) for row in last_checks.values()},
             "signing_key_id": signing_key_id_for_display(),
+            "observations": crypto_observations(settings),
+            "observations_configured": bool(settings.crypto_observations_file),
+            "mldsa_configured": bool(settings.jwt_mldsa_profile_file),
             "profile_types": sorted(CRYPTO_PROFILE_TYPES),
             "environments": sorted(CRYPTO_ENVIRONMENTS),
             "csrf_token": csrf_token(request),

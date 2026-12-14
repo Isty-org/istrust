@@ -6,6 +6,82 @@
 EN: dict[str, str] = {
     "ID ключа": "Key ID",
     "Ключи подписи": "Signing keys",
+    "Постквантовая защита": "Post-quantum protection",
+    "Подпись токенов по умолчанию": "Default token signing",
+    "Результаты из отчёта оператора действуют 24 часа.": "Results in the operator’s report expire after 24 hours.",
+    "Чтобы увидеть результаты, подключите локальный отчёт в настройках сервера.": (
+        "To see results, configure a local report on the server."
+    ),
+    "Откройте строку, чтобы узнать, что проверить.": "Expand a row to see what to check.",
+    "Область проверки": "Scope",
+    "Настройка": "Configuration",
+    "Источник и время": "Source and time",
+    "Клиент HTTPS": "HTTPS client",
+    "Оператор установки": "Deployment operator",
+    "Узел восстановления": "Recovery host",
+    "Издатель токена": "Token issuer",
+    "Гибридный обмен": "Hybrid key exchange",
+    "Гибридное шифрование": "Hybrid encryption",
+    "Классический алгоритм": "Classical algorithm",
+    "Постквантовая подпись": "Post-quantum signature",
+    "Копия восстановлена": "Backup restored",
+    "Проверка не пройдена": "Check failed",
+    "Не проверено": "Not verified",
+    "Данные расходятся": "Conflicting data",
+    "Отчёт недоступен": "Report unavailable",
+    "Проверка устарела": "Check expired",
+    "Обмен ключами HTTPS": "HTTPS key exchange",
+    "Одно соединение с прокси": "One connection to the proxy",
+    "Гибридный обмен X25519MLKEM768 в TLS 1.3 зависит от клиента и прокси.": (
+        "Both the client and the proxy must support X25519MLKEM768 in TLS 1.3."
+    ),
+    "На узле HTTPS": "At the HTTPS endpoint",
+    "Сверьте выбранную группу обмена в отчёте клиента. Для каждого участка соединения нужна своя проверка.": (
+        "Confirm the negotiated group in the client report. Check each leg of the connection separately."
+    ),
+    "Подпись сертификата": "Certificate signature",
+    "Один сертификат HTTPS": "One HTTPS certificate",
+    "Зависит от удостоверяющего центра и клиента.": "Depends on the certificate authority and the client.",
+    "Проверьте алгоритм подписи сертификата отдельно от обмена ключами.": (
+        "Verify the certificate signature algorithm separately from the key exchange."
+    ),
+    "Один тип токена для одного сервиса": "One token type for one service",
+    "RS256 для всех типов токенов. ML-DSA доступна для выбранных сервисных интеграций.": (
+        "RS256 for all token types. ML-DSA is available for selected service integrations."
+    ),
+    "Задан профиль ML-DSA для сервисных токенов.": "An ML-DSA profile is set for service tokens.",
+    "По умолчанию используется RS256.": "RS256 is the default.",
+    "Подтвердите, что получатель проверяет подпись выбранного типа токена.": (
+        "Confirm that the recipient verifies the signature for this token type."
+    ),
+    "Один ключ на одном устройстве": "One passkey on one device",
+    "Алгоритм WebAuthn зависит от браузера, сервиса и устройства.": (
+        "The WebAuthn algorithm depends on the browser, service and device."
+    ),
+    "При создании ключа": "When the passkey is created",
+    "Сверьте возможности устройства с отчётом о проверке тестового ключа.": (
+        "Compare the device’s capabilities with the check for a test passkey."
+    ),
+    "Шифрование резервной копии": "Backup encryption",
+    "Один архив базы данных": "One database archive",
+    "Гибридное шифрование age с ML-KEM-768 и X25519.": "Hybrid age encryption with ML-KEM-768 and X25519.",
+    "Зависит от системы резервного копирования.": "Depends on the backup system.",
+    "В системе резервного копирования": "In the backup system",
+    "Сверьте формат новой копии. У ранее сохранённых архивов может быть другой формат.": (
+        "Check the format of the new backup. Older archives may use a different format."
+    ),
+    "Подпись манифеста": "Manifest signature",
+    "Манифест одного архива": "The manifest for one archive",
+    "Проверьте подпись манифеста отдельно от шифрования архива.": (
+        "Verify the manifest signature separately from the archive encryption."
+    ),
+    "Восстановление копии": "Backup recovery",
+    "Пробное восстановление одного архива": "One test restore for a single archive",
+    "Проверка на отдельном узле.": "Supports verification on a separate host.",
+    "В системе восстановления": "In the recovery system",
+    "Подтвердите восстановление в изолированной среде и сравните данные с контрольной точкой.": (
+        "Confirm that the restore succeeded in isolation and compare the data to the checkpoint."
+    ),
     "Планируется": "Planned",
     "Тестовые": "Test",
     "Пригласить": "Invite",
