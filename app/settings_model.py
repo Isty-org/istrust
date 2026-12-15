@@ -99,6 +99,8 @@ class Settings(BaseSettings):
 
     jwt_mldsa_profile_file: str | None = Field(default=None, validation_alias="JWT_MLDSA_PROFILE_FILE")
 
+    jwt_user_mldsa_profile_file: str | None = Field(default=None, validation_alias="JWT_USER_MLDSA_PROFILE_FILE")
+
     cors_origins: str | None = Field(default=None, validation_alias="CORS_ORIGINS")
     cookie_secure: bool = Field(default=False, validation_alias="COOKIE_SECURE")
     cookie_domain: str | None = Field(default=None, validation_alias="COOKIE_DOMAIN")
@@ -158,11 +160,11 @@ class Settings(BaseSettings):
     def strip_trailing_slash(cls, value: str) -> str:
         return value.rstrip("/")
 
-    @field_validator("jwt_mldsa_profile_file")
+    @field_validator("jwt_mldsa_profile_file", "jwt_user_mldsa_profile_file")
     @classmethod
-    def require_service_profile_path(cls, value: str | None) -> str | None:
+    def require_signature_profile_path(cls, value: str | None) -> str | None:
         if value is not None and not value.strip():
-            raise ValueError("JWT_MLDSA_PROFILE_FILE must be a path or unset")
+            raise ValueError("Signature profile must be a path or unset")
         return value
 
     @property

@@ -46,9 +46,11 @@ EN: dict[str, str] = {
         "Verify the certificate signature algorithm separately from the key exchange."
     ),
     "Один тип токена для одного сервиса": "One token type for one service",
-    "RS256 для всех типов токенов. ML-DSA доступна для выбранных сервисных интеграций.": (
-        "RS256 for all token types. ML-DSA is available for selected service integrations."
+    "Для каждого приложения можно отдельно выбрать ML-DSA-44 для ID-токенов, токенов доступа пользователя и сервисных токенов.": (
+        "Each application can use ML-DSA-44 independently for ID tokens, user access tokens and service tokens."
     ),
+    "Заданы оба профиля ML-DSA.": "Both ML-DSA profiles are configured.",
+    "Задан профиль ML-DSA для пользовательских токенов.": "An ML-DSA profile is set for user tokens.",
     "Задан профиль ML-DSA для сервисных токенов.": "An ML-DSA profile is set for service tokens.",
     "По умолчанию используется RS256.": "RS256 is the default.",
     "Подтвердите, что получатель проверяет подпись выбранного типа токена.": (

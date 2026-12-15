@@ -6,6 +6,12 @@ Sign in as a superadministrator and open **Overview → Signing keys → Post-qu
 You can also open **Security → Cryptography** at `/admin/crypto`.
 The badge on the overview describes one token check. The key ID and RS256 label describe the default signing configuration.
 
+For each application, an operator can enable ML-DSA-44 independently for
+[ID tokens, user access tokens](user-signatures.md) and
+[service access tokens](service-signatures.md). The token signature row shows which
+profiles are configured. The report accepts one `jwt` entry per installation. Use it
+for one token type issued to one application. Keep other results separately.
+
 Expand a row with a click or the Enter key. It shows the scope of a check, available options,
 where the choice is made, and what to check next. When a result is available, the row shows its
 source and UTC timestamp. Each result applies to one observation. A hybrid exchange on one
@@ -49,7 +55,7 @@ values shown here. All components also accept `failed` for a check that ran and 
 | --- | --- | --- | --- |
 | `tls` | `client`, `operator` | `hybrid`, `classic` | Negotiated key exchange on one connection |
 | `certificate` | `client`, `operator` | `classic`, `post_quantum` | Signature of one HTTPS certificate |
-| `jwt` | `issuer` | `classic`, `post_quantum` | Signature for one token type and service |
+| `jwt` | `issuer` | `classic`, `post_quantum` | Signature of one application's ID token, user access token or service access token |
 | `passkey` | `device` | `classic`, `post_quantum` | One passkey on one device |
 | `backup` | `operator`, `restore` | `classic`, `hybrid` | Encryption of one archive |
 | `manifest` | `operator`, `restore` | `classic`, `post_quantum` | Signature on one archive manifest |
@@ -63,6 +69,8 @@ values shown here. All components also accept `failed` for a check that ran and 
   mount and read permissions inside the deployment.
 - **Conflicting data** means the report or an entry failed validation. Check the region,
   structure, clock, duplicate entries and agreement with the configured signing profile.
+  A `post_quantum` result for `jwt` requires at least one ML-DSA profile to be
+  configured. Verify the actual token before reporting the result.
   An invalid file can affect the entire report.
 - **Check expired** means at least 24 hours have passed since the check. The original time
   remains visible. Repeat the check before publishing a new timestamp.

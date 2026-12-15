@@ -61,6 +61,26 @@ For another independent installation, use a separate directory with different
 ports and a new project name, such as `docker compose -p istrust-second up --build --wait`.
 Use `docker compose -p istrust-second` in place of `docker compose` for all its commands.
 
+## Try ML-DSA-44 for demo ID tokens
+
+The default is `RS256`. The optional profile changes only the ID token signed
+for `local-demo`. Access tokens keep using RS256. Sign-in looks the same.
+
+1. If the demo is running, run `docker compose down` to stop it and keep its
+   volumes. Set `DEMO_ID_TOKEN_ALG=ML-DSA-44` in `.env`. Keep your existing
+   project name and ports.
+2. Run `docker compose up --build --wait`. The issuer generates a separate
+   key pair once in its signing volume. The [demo client](../quickstart/rp.py)
+   reads the public key from the issuer's ordinary JWKS endpoint.
+3. Check `id_token_algorithm` at [demo health](http://127.0.0.1:8081/health)
+   using your demo port. This shows the configured algorithm. Sign in again
+   with a fictional email. **Signed in** confirms that the client verified
+   the ID token with the selected algorithm. A mismatch stops sign-in.
+
+To return to RS256, repeat these steps with `DEMO_ID_TOKEN_ALG=RS256`.
+The issuer keeps the previous public key available for outstanding ID tokens.
+You can reuse the same local key pair on a later trial.
+
 ## If sign-in stops
 
 - **No email.** Check `docker compose ps -a`, then the `mail` and `mail_worker` fields at [readiness](http://localhost:8080/ready). Use the configured auth port if you changed it.

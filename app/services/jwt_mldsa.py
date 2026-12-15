@@ -1,4 +1,4 @@
-"""RFC 9964 ML-DSA-44 for the isolated service-token codec."""
+"""RFC 9964 ML-DSA-44 for the isolated, explicitly enabled JWT codec."""
 
 from __future__ import annotations
 

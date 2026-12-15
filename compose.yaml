@@ -12,6 +12,7 @@ x-auth-env: &auth-env
   DEFAULT_LOCALE: en
   REQUIRE_EMAIL_VERIFICATION: "true"
   JWT_PRIVATE_KEY_FILE: /data/keys/issuer.pem
+  DEMO_ID_TOKEN_ALG: ${DEMO_ID_TOKEN_ALG:-RS256}
   ALLOW_WEB_ADMIN_SETUP: "false"
   RATE_LIMIT_BACKEND: redis
   REDIS_URL: redis://redis:6379/0
@@ -122,6 +123,7 @@ services:
     command: ["uvicorn", "rp:app", "--app-dir", "/quickstart", "--host", "0.0.0.0", "--port", "8081", "--no-access-log"]
     environment:
       ISSUER: http://localhost:${AUTH_PORT:-8080}
+      DEMO_ID_TOKEN_ALG: ${DEMO_ID_TOKEN_ALG:-RS256}
       RP_ORIGIN: http://127.0.0.1:${RP_PORT:-8081}
     ports: ["127.0.0.1:${RP_PORT:-8081}:8081"]
     networks: [frontend]

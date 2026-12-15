@@ -124,7 +124,9 @@ def crypto_observations(settings: Settings, *, now: datetime | None = None) -> d
     for entry in entries:
         key = entry["component"]
         if rows[key] is _UNKNOWN:
-            rows[key] = _observation(entry, instant, bool(settings.jwt_mldsa_profile_file))
+            rows[key] = _observation(entry, instant, bool(
+                settings.jwt_mldsa_profile_file or settings.jwt_user_mldsa_profile_file
+            ))
         else:
             rows[key] = _CONFLICT
     return rows

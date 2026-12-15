@@ -2837,6 +2837,7 @@ def crypto_get(
             "observations": crypto_observations(settings),
             "observations_configured": bool(settings.crypto_observations_file),
             "mldsa_configured": bool(settings.jwt_mldsa_profile_file),
+            "user_mldsa_configured": bool(settings.jwt_user_mldsa_profile_file),
             "profile_types": sorted(CRYPTO_PROFILE_TYPES),
             "environments": sorted(CRYPTO_ENVIRONMENTS),
             "csrf_token": csrf_token(request),
