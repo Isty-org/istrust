@@ -96,7 +96,8 @@ the parts that match your infrastructure. Existing accounts keep their sign-in m
 | Component | What you can verify |
 | --- | --- |
 | HTTPS | [Run the isolated Caddy example](https/README.md) for hybrid X25519MLKEM768 and a classical client. Check the actual connection at your proxy. Certificate signatures are separate. |
-| Service tokens | [Enable ML-DSA-44 for a compatible service](docs/service-signatures.md). RS256 remains the default, including for ID tokens. |
+| User tokens | [Try ML-DSA-44 in the demo](docs/local-start.md#try-ml-dsa-44-for-demo-id-tokens) or [choose signatures for each app](docs/user-signatures.md). ID and access tokens default to RS256. |
+| Service tokens | [Enable ML-DSA-44 for a compatible service](docs/service-signatures.md). |
 | Passkeys | Keep existing credentials. The browser and authenticator determine which algorithms they support. |
 | Recovery | Your deployment controls backup encryption, signatures and restore checks. |
 

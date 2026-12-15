@@ -1,15 +1,14 @@
 """Start the disposable loopback installation with persistent project-scoped keys."""
 from __future__ import annotations
 
-import fcntl
 from getpass import getpass
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import pwd
 import secrets
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
@@ -17,23 +16,32 @@ CONFIG = Path("/config")
 DOCUMENT = CONFIG / "runtime.json"
 PG_PASSWORD = Path("/pg-secret/password")
 CLIENT = "local-demo"
+ID_PROFILE = Path("/data/keys/demo-id/profile.json")
+ID_ALGORITHM = os.getenv("DEMO_ID_TOKEN_ALG", "RS256")
+if ID_ALGORITHM not in ("RS256", "ML-DSA-44"):
+    raise SystemExit("Use RS256 or ML-DSA-44 for DEMO_ID_TOKEN_ALG.")
 
 
-def publish(path: Path, value: str, mode: int, owner: int) -> None:
-    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
-        tmp = Path(out.name)
-        try:
+def publish(path: Path, value: str, mode: int, owner: int | None = None) -> None:
+    out = NamedTemporaryFile(mode="w", dir=path.parent, delete=False)
+    tmp = Path(out.name)
+    try:
+        with out:
             out.write(value)
             out.flush()
-            os.fchown(out.fileno(), owner, -1)
-            os.fchmod(out.fileno(), mode)
+            if owner is not None:
+                os.fchown(out.fileno(), owner, -1)
+            if os.name == "posix":
+                os.fchmod(out.fileno(), mode)
             os.fsync(out.fileno())
-            os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def prepare() -> None:
+    import fcntl
+    import pwd
     from cryptography.fernet import Fernet
 
     with (CONFIG / "prepare.lock").open("a") as lock:
@@ -57,6 +65,44 @@ def configure() -> None:
     values = json.loads(DOCUMENT.read_bytes())
     password = values.pop("DB_PASSWORD")
     os.environ.update(values, DATABASE_URL=f"postgresql+psycopg://auth:{password}@postgres/auth")
+
+
+def prepare_id_signing(path: Path, algorithm: str, issuer: str, region: str) -> None:
+    """Only initialize owns this local profile. Retain its public key on rollback."""
+    directory = path.parent
+    enabled = algorithm == "ML-DSA-44"
+    if not enabled and not directory.exists():
+        return
+    if directory.resolve() != directory or path.is_symlink():
+        raise SystemExit("The local ID signing directory must not use symbolic links.")
+    if not directory.exists():
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA44PrivateKey
+
+        key = MLDSA44PrivateKey.generate()
+        with TemporaryDirectory(dir=directory.parent) as folder:
+            pem = serialization.Encoding.PEM
+            private = key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+            public = key.public_key().public_bytes(pem, serialization.PublicFormat.SubjectPublicKeyInfo)
+            publish(Path(folder) / "id.pem", private.decode("ascii"), 0o400)
+            publish(Path(folder) / "id.pub", public.decode("ascii"), 0o400)
+            Path(folder).rename(directory)
+    if any(key_file.is_symlink() or not key_file.is_file() for key_file in (directory / "id.pem", directory / "id.pub")):
+        raise SystemExit("Restore the original local demo ID key pair.")
+    kid = "demo-id-" + sha256((directory / "id.pub").read_bytes()).hexdigest()[:24]
+    entry = {"kid": kid, "purpose": "id", "clients": [CLIENT], "public_key_file": "id.pub"}
+    if enabled:
+        entry["private_key_file"] = "id.pem"
+    profile = {"version": 1, "issuer": issuer, "region": region, "keys": [entry],
+               "active": {"id": {CLIENT: kid} if enabled else {}, "access": {}}}
+    publish(path, json.dumps(profile), 0o400)
+
+
+def use_id_profile(*, initializing: bool = False) -> None:
+    if not initializing and (ID_ALGORITHM == "ML-DSA-44" or ID_PROFILE.exists()):
+        os.environ["JWT_USER_MLDSA_PROFILE_FILE"] = str(ID_PROFILE)
+    else:
+        os.environ.pop("JWT_USER_MLDSA_PROFILE_FILE", None)
 
 
 def initialize() -> None:
@@ -93,6 +139,7 @@ def initialize() -> None:
             client.redirect_uris = [callback]
             set_setting(db, "local_demo_origins", origins)
     key_store.snapshot()
+    prepare_id_signing(ID_PROFILE, ID_ALGORITHM, key_store.cfg.public_base_url, key_store.cfg.account_region)
     print("Local registration and the demo application are ready.")
 
 
@@ -148,6 +195,7 @@ def main() -> None:
         with urlopen(probe, timeout=3) as response:
             raise SystemExit(0 if json.load(response).get("mail_worker") is True else 1)
     configure()
+    use_id_profile(initializing=action == "init")
     if action == "init":
         initialize()
     elif action == "admin":

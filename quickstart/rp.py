@@ -13,6 +13,7 @@ from threading import Lock
 import time
 from urllib.parse import urlencode, urlsplit
 
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 import jwt
@@ -24,6 +25,7 @@ ISSUER = os.environ["ISSUER"]
 ORIGIN = os.environ["RP_ORIGIN"]
 CALLBACK = ORIGIN + "/callback"
 COOKIE = "istrust_demo_session"
+ID_ALGORITHM = os.getenv("DEMO_ID_TOKEN_ALG", "RS256")
 
 
 def check_local_origin(value: str, host: str) -> None:
@@ -34,6 +36,8 @@ def check_local_origin(value: str, host: str) -> None:
 
 check_local_origin(ISSUER, "localhost")
 check_local_origin(ORIGIN, "127.0.0.1")
+if ID_ALGORITHM not in ("RS256", "ML-DSA-44"):
+    raise RuntimeError("Choose RS256 or ML-DSA-44 before starting the demo.")
 app = FastAPI(docs_url=None, openapi_url=None, redoc_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
 
@@ -90,18 +94,70 @@ def issuer_json(path: str, values: dict[str, str] | None = None) -> dict:
         connection.close()
 
 
+class VerifyMLDSA44(jwt.algorithms.Algorithm):
+    """Verification-only RFC 9964 adapter local to this relying party."""
+
+    @staticmethod
+    def from_jwk(jwk):
+        from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA44PublicKey
+
+        encoded = jwk.get("pub")
+        if (jwk.get("kty") != "AKP" or jwk.get("alg") != "ML-DSA-44" or "priv" in jwk
+                or not isinstance(encoded, str) or not encoded.isascii() or len(encoded) != 1750):
+            raise ValueError("Unexpected public key")
+        raw = jwt.utils.base64url_decode(encoded)
+        if len(raw) != 1312 or jwt.utils.base64url_encode(raw).decode("ascii") != encoded:
+            raise ValueError("Invalid ML-DSA-44 public key encoding")
+        return MLDSA44PublicKey.from_public_bytes(raw)
+
+    def prepare_key(self, key):
+        from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA44PublicKey
+
+        if not isinstance(key, MLDSA44PublicKey):
+            raise ValueError("Expected a public ML-DSA-44 key")
+        return key
+
+    def verify(self, msg, key, sig):
+        if len(sig) != 2420:
+            return False
+        try:
+            key.verify(sig, msg)  # Pure ML-DSA with the empty context.
+        except InvalidSignature:
+            return False
+        return True
+
+    def sign(self, msg, key):
+        raise NotImplementedError("The demo client only verifies ID tokens")
+
+    @staticmethod
+    def to_jwk(key_obj, as_dict=False):
+        raise NotImplementedError("The demo client does not publish keys")
+
+
+codec = jwt.PyJWT()
+if ID_ALGORITHM == "ML-DSA-44":
+    codec._jws.register_algorithm(ID_ALGORITHM, VerifyMLDSA44())
+
+
 def verify(token: str, nonce: str) -> tuple[str, str]:
     head = jwt.get_unverified_header(token)
-    if head.get("alg") != "RS256" or not isinstance(head.get("kid"), str) or not head["kid"]:
+    kid = head.get("kid")
+    if not isinstance(kid, str) or not kid or head != {"alg": ID_ALGORITHM, "kid": kid, "typ": "JWT"}:
         raise ValueError("Unexpected signing key")
-    keys = [key for key in issuer_json("/.well-known/jwks.json")["keys"]
-            if key.get("kid") == head["kid"] and key.get("kty") == "RSA" and key.get("alg") == "RS256"
-            and key.get("use") == "sig"]
-    if len(keys) != 1:
+    published = issuer_json("/.well-known/jwks.json")["keys"]
+    if not isinstance(published, list) or not all(isinstance(item, dict) for item in published):
+        raise ValueError("Invalid issuer key set")
+    keys = [item for item in published if item.get("kid") == kid]
+    if len(keys) != 1 or keys[0].get("alg") != ID_ALGORITHM or keys[0].get("use") != "sig":
         raise ValueError("Unknown signing key")
-    claims = jwt.decode(token, jwt.PyJWK.from_dict(keys[0], algorithm="RS256").key, algorithms=["RS256"],
-                        issuer=ISSUER, audience=CLIENT,
-                        options={"strict_aud": True, "require": ["exp", "iat", "sub", "iss", "aud", "nonce"]})
+    if ID_ALGORITHM == "ML-DSA-44":
+        key = VerifyMLDSA44.from_jwk(keys[0])
+    else:
+        if keys[0].get("kty") != "RSA" or "d" in keys[0]:
+            raise ValueError("Expected a public RSA key")
+        key = jwt.PyJWK.from_dict(keys[0], algorithm="RS256").key
+    claims = codec.decode(token, key, algorithms=[ID_ALGORITHM], issuer=ISSUER, audience=CLIENT,
+                          options={"strict_aud": True, "require": ["exp", "iat", "sub", "iss", "aud", "nonce"]})
     if (claims.get("typ") != "id" or not isinstance(claims["nonce"], str)
             or not secrets.compare_digest(nonce, claims["nonce"]) or not isinstance(claims["sub"], str)
             or not claims["sub"] or claims.get("email_verified") is not True or not isinstance(claims.get("email"), str)):
@@ -130,7 +186,7 @@ def set_browser(response, key: str):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "id_token_algorithm": ID_ALGORITHM}
 
 
 @app.get("/")
@@ -174,7 +230,9 @@ async def login(request: Request):
         discovery = await run_in_threadpool(issuer_json, "/.well-known/openid-configuration")
         expected = {"issuer": ISSUER, "authorization_endpoint": ISSUER + "/oauth/authorize",
                     "token_endpoint": ISSUER + "/oauth/token", "jwks_uri": ISSUER + "/.well-known/jwks.json"}
-        if any(discovery.get(k) != v for k, v in expected.items()):
+        supported = discovery.get("id_token_signing_alg_values_supported")
+        if (any(discovery.get(k) != v for k, v in expected.items())
+                or not isinstance(supported, list) or ID_ALGORITHM not in supported):
             raise ValueError("Unexpected issuer metadata")
     except (OSError, TransportError, ValueError):
         return page("<p>Issuer discovery is unavailable. Check the auth service.</p>", 503)
@@ -208,7 +266,7 @@ def callback(request: Request):
         result = issuer_json("/oauth/token", {"grant_type": "authorization_code", "client_id": CLIENT, "code": params["code"],
                             "redirect_uri": CALLBACK, "code_verifier": flow.verifier})
         subject, email = verify(result["id_token"], flow.nonce)
-    except (jwt.PyJWTError, KeyError, TypeError, ValueError, OSError, TransportError):
+    except (jwt.PyJWTError, KeyError, TypeError, ValueError, OSError, TransportError, UnsupportedAlgorithm):
         return refused
     new_key = secrets.token_urlsafe(32)
     with lock:

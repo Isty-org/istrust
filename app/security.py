@@ -21,6 +21,8 @@ from app.services.ciphertexts import decrypt_secret as decrypt_secret, encrypt_s
 from app.services.jwt_keys import JwtKeyConfigurationError, JwtKeyStore as JwtKeyStore
 from app.services.jwt_policy import lookup_id
 from app.services.service_signatures import sign_service, verify_service
+from app.services.signature_profiles import signature_profiles
+from app.services.user_signatures import sign_user, verify_user
 from app.services.oidc_claims import access_verification, identity_claims
 from app.services.password_hashing import hash_password as hash_password
 from app.services.password_hashing import hash_user_password as hash_user_password
@@ -161,7 +163,7 @@ def create_access_token(
         if extra_claims.keys() - {"sid", "access_version"}:
             raise ValueError("Unsupported access-token binding")
         claims.update(extra_claims)
-    return key_store.sign(claims)
+    return sign_user(key_store, claims)
 
 
 def create_id_token(
@@ -188,7 +190,7 @@ def create_id_token(
         claims["auth_time"] = int(_as_naive_utc(auth_time).replace(tzinfo=timezone.utc).timestamp())
     if nonce:
         claims["nonce"] = nonce
-    return key_store.sign(claims)
+    return sign_user(key_store, claims)
 
 
 def create_client_access_token(*, client: ClientApplication, scopes: list[str], ttl_minutes: int | None = None) -> str:
@@ -216,7 +218,16 @@ def decode_token(token: str, *, audience: str | None = None) -> dict[str, Any]:
         if binding is not None:
             payload = binding.verify(token, issuer=settings.public_base_url, audience=audience)
         else:
-            payload = verify_service(key_store, kid, token, issuer=settings.public_base_url, audience=audience)
+            profiles = signature_profiles(key_store)
+            if kid in profiles.identity.verification:
+                payload = verify_user(profiles.identity, "id", kid, token,
+                                      issuer=settings.public_base_url, audience=audience)
+            elif kid in profiles.access.verification:
+                payload = verify_user(profiles.access, "access", kid, token,
+                                      issuer=settings.public_base_url, audience=audience)
+            else:
+                payload = verify_service(profiles.service, kid, token,
+                                         issuer=settings.public_base_url, audience=audience)
     except (TypeError, ValueError, OverflowError) as exc:
         raise jwt.InvalidTokenError("Invalid token format") from exc
     if (not isinstance(payload["aud"], str) or not payload["aud"]

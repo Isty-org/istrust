@@ -3,8 +3,9 @@
 [По-русски](service-signatures-ru.md)
 
 This opt-in profile is only for confidential clients using `client_credentials`.
-It signs the payload. Its contents remain readable. ID tokens, user access tokens,
-Discovery and the standard JWKS continue to use RS256. Keep the default for
+It signs the payload. Its contents remain readable. The separate
+[user token profile](user-signatures.md) controls ID and user access signatures.
+Keep the default for
 every integration until all its resource servers can read AKP keys, pin the
 selected algorithm to each key and handle the largest real header through their
 entire request path. A single ML-DSA-44 signature takes 2,420 bytes before
@@ -17,7 +18,7 @@ Check **Sign-in methods → Service-to-service sign-in** at `/admin/auth-methods
 and the confidential client's `client_credentials` grant. The profile only
 chooses a signature for an already permitted grant. The console can report
 a configured path even when `active` is empty. Its OIDC public key link
-opens the ordinary RSA set. For ML-DSA use the separate endpoint in step 3.
+opens the ID key set. For service ML-DSA keys use the endpoint in step 3.
 
 Use the supported locked environment (tested with cryptography 50.0.1 and
 PyJWT 2.15.1). The issuer and all of its instances need a provider with pure
